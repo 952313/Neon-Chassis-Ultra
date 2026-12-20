@@ -76,6 +76,7 @@ python tools\verify_npu.py      # 规则/主板配置/TF/资源/重映射成品 
 
 ## Git / 发布 / 归档
 
-- 私有仓库：[952313/Neon-Chassis-Ultra](https://github.com/952313/Neon-Chassis-Ultra)。**Release `V1.6.0-Ultra`** 已发布并上传 `neonchassis-1.20.1-1.6.0-Ultra.jar`（SHA-256 `5c5943af…3dbb1`）；1.6.0 版本提交 `11ebaf7`。1.6.1 在后续提交并推送（提交哈希见最终交付信息），可创建后续 Release `V1.6.1`。
+- 私有仓库：[952313/Neon-Chassis-Ultra](https://github.com/952313/Neon-Chassis-Ultra)。**Release `V1.6.0-Ultra`** 已发布并上传 `neonchassis-1.20.1-1.6.0-Ultra.jar`（SHA-256 `5c5943af…3dbb1`）；1.6.0 版本提交 `11ebaf7`。
+- **Release `V1.6.1`** 已发布（正式版、非草稿、非预发布、最新）：<https://github.com/952313/Neon-Chassis-Ultra/releases/tag/V1.6.1>，标签/构建提交 `7e987c31a168f4e276a7b40133c259947f91817d`，附件 `neonchassis-1.20.1-1.6.1.jar` 1,660,116 字节，GitHub digest 与本地 SHA-256 均为 `67d7b3d1…6e8330`。1.6.1 的提交已推送到 `origin/main`。
 - `.gitignore` 排除 `others/`、`.build-libs/`、`build/`、`.work/` 与缓存；源码、工具、docs、验证证据与 dist JAR 纳入 Git。
 - 2026-12-20 最初整理将 **1,913 个原始文件（161,693,898 字节）**移入 `others/`（SHA-256 清单 `others/MANIFEST.tsv` 全部通过），588 个原始活动文件保留；整理未丢文件。1.6.x 的所有更改都是后续任务明确要求的源码/资源/文档变更，`others/` 备份本身未改。旧崩溃日志是 neonchassis 1.4.0 的历史证据，不应误当当前 Bug。

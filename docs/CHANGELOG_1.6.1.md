@@ -6,6 +6,7 @@
 
 - `dist/neonchassis-1.20.1-1.6.1.jar`：1,660,116 字节，364 个归档条目，31 个已重映射的运行时 class。
 - SHA-256：`67d7b3d1e7a6e0f6ad3827b7c1e35fd80404f78c64e7b9782972b21f7a6e8330`。
+- GitHub Release：[V1.6.1](https://github.com/952313/Neon-Chassis-Ultra/releases/tag/V1.6.1)（正式、latest；tag/构建提交 `7e987c31a168f4e276a7b40133c259947f91817d`）；已上传同名 JAR，GitHub 附件大小/digest 与本地一致。
 - 上一版 `dist/neonchassis-1.20.1-1.6.0-Ultra.jar` 与 `1.5.0-Ultra` 原样保留；1.6.0-Ultra 已单独发布到 GitHub Release。
 - 1.6.0 与 1.6.1 的客户端/服务端协议不兼容（槽位从 9 增至 10，新增拒绝规则），请同时升级两端。
 
