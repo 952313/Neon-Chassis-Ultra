@@ -7,6 +7,7 @@
 - `dist/neonchassis-1.20.1-1.6.2.jar`：1,661,571 字节，364 个归档条目，31 个已重映射运行时 class。
 - SHA-256：`c22f42651e0c4ca27013ecff1c04974f706663959e97888ea460e74259cb7879`。
 - `gradle.properties` / 嵌入元数据 / GUI 标题均为 `1.6.2`。
+- GitHub Release：[V1.6.2](https://github.com/952313/Neon-Chassis-Ultra/releases/tag/V1.6.2)（正式、latest；tag/构建提交 `94ff03b6335be1b7d0feecbe311288ff46e9ca5b`）；已上传同名 JAR，GitHub 附件大小/digest 与本地一致。
 
 ## 界面行为：没有的舱位保留，但标红且只读
 
