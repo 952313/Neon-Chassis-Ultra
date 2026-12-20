@@ -1,4 +1,4 @@
-"""Static + packaged-artifact checks for Neon Chassis Ultra 1.6.1.
+"""Static + packaged-artifact checks for Neon Chassis Ultra 1.6.2.
 
 The checks pin the hardware tables, optional-part rules, persistent bench wiring,
 network protocol, per-mainboard slot profiles, the TF card line, normalized
@@ -135,8 +135,9 @@ def main() -> None:
         '"Imagination BXM-4-64"',
     ):
         assert needle in registries_src, f"Orange Pi metadata missing {needle}"
-    orange_block = registries_src[registries_src.index("ORANGE_PI_4_PRO = PartItem.Features.socBoard"):][:440]
+    orange_block = registries_src[registries_src.index("ORANGE_PI_4_PRO = PartItem.Features.socBoard"):][:520]
     assert '"Allwinner A733"' in orange_block and '"Imagination BXM-4-64"' in orange_block and "true," in orange_block
+    assert '"LPDDR5 12GB"' in orange_block
     assert "BoardSlots.ORANGE_PI_4_PRO);" in orange_block
 
     for language in ("en_us", "zh_cn"):
@@ -146,7 +147,7 @@ def main() -> None:
         assert translations["tooltip.neonchassis.cpu"] == ("CPU：%s" if language == "zh_cn" else "CPU: %s")
         assert translations["tooltip.neonchassis.igpu"] == ("iGPU：%s" if language == "zh_cn" else "iGPU: %s")
         assert translations["tooltip.neonchassis.npu"] in ("NPU：%s TOPS", "NPU: %s TOPS")
-        assert "LPDDR5" in translations["tooltip.neonchassis.lpddr"]
+        assert translations["tooltip.neonchassis.lpddr"] == ("板载内存：%s" if language == "zh_cn" else "Soldered memory: %s")
         assert translations["tooltip.neonchassis.igpu.builtin"]
         assert translations["item.neonchassis.pc_case"]
         for name in (*AMD, *INTEL):
@@ -155,6 +156,11 @@ def main() -> None:
         assert (ASSETS / "textures/item/orange_pi_4_pro_3d.png").is_file()
         assert (ASSETS / "models/item/orange_pi_4_pro.json").is_file()
         assert translations["gui.neonchassis.type.tf"] == ("TF 卡" if language == "zh_cn" else "TF CARD")
+        assert translations["gui.neonchassis.type.storage"] == "NVMe"
+        assert translations["gui.neonchassis.unavailable"] == ("不可用" if language == "zh_cn" else "N/A")
+        assert translations["gui.neonchassis.awaiting_board"]
+        assert translations["message.neonchassis.board_first"] == (
+            "请先安装主板，再安装其他配件" if language == "zh_cn" else "Install the motherboard before other components")
         assert translations["tooltip.neonchassis.tf_capacity"] == ("容量：%s GB" if language == "zh_cn" else "Capacity: %s GB")
         assert translations["tooltip.neonchassis.board_slots"] == ("可用插槽：%s" if language == "zh_cn" else "Available bays: %s")
         for gb in EXPECTED_TF_GB:
@@ -170,7 +176,7 @@ def main() -> None:
                    "tooltip.neonchassis.soc", "tooltip.neonchassis.cpu", "tooltip.neonchassis.igpu",
                    "tooltip.neonchassis.lpddr", "tooltip.neonchassis.integrated_board",
                    "public final BoardSlots boardSlots", "public static Features board(BoardSlots slots)",
-                   "tooltip.neonchassis.board_slots"):
+                   "public final String memoryName", "tooltip.neonchassis.board_slots"):
         assert needle in part_item, f"PartItem missing {needle}"
 
     # Per-mainboard physical slot configuration. TF is deliberately NOT in desktopBays().
@@ -228,6 +234,8 @@ def main() -> None:
         "该主板 CPU 已集成，无需另装独立处理器",
         "请先取回不兼容配件：",
         "缺少存储：请安装 NVMe 固态硬盘或 TF 卡",
+        "public static String denialMessage(PartItem board, PartType bay)",
+        "请先安装主板，再安装其他配件",
     ):
         assert needle in logic, f"AssemblyLogic missing {needle}"
     # RAM2 optionality and board-CPU conflict must remain explicit.
@@ -315,15 +323,48 @@ def main() -> None:
         "context.getMatrices().translate(0.0, 0.0, -150.0);",
         "protected void init()",
         "this.focus = bay;",
+        "this.focus = PartType.BOARD.ordinal();",
         "private static final int ROW_Y = 29;",
         "private static final int ROW_STEP = 11;",
-        "BUILD CONSOLE 1.6.1",
-        "int bayCount = PartType.values().length - 1;",
+        "private static final int LEFT_ROW_W = 168;",
+        "private static final int VALUE_X = 78;",
+        "private static final int VALUE_W = 100;",
+        "private static final int LONG_VALUE_X = 54;",
+        "private static final int LONG_VALUE_W = 124;",
+        "BUILD CONSOLE 1.6.2",
+        "private PartItem installedBoard()",
+        "private boolean rowAvailable(PartType type)",
+        "return board != null && board.boardSlots.supports(type);",
+        "private int usableFocus(PartType[] types)",
+        "private static String onboardValue(PartType type, PartItem board)",
+        "private void rejectInstall(PartType bay)",
+        "if (type == PartType.CPU && board.hasIntegratedCpu)",
+        "return board.socName;",
+        "if (type == PartType.GPU && board.hasIgpu)",
+        "return board.igpuName;",
+        "if (type == PartType.RAM && board.hasLpddr)",
+        "return board.memoryName;",
+        "boolean available = this.rowAvailable(type);",
+        "boolean active = available && i == activeFocus;",
+        "int rowFill = !available ? 0x991D1016 : active ? 0xEE153447 : 0x99101A28;",
+        "int valueX = VALUE_X;",
+        "valueX = LONG_VALUE_X;",
+        "context.drawText(this.textRenderer, value, valueX, ry + 2, valueColor, false);",
+        "valueColor = 0xFFFF6666;",
+        "ItemStack focused = this.stackFor(types[activeFocus]);",
+        "part.memoryName != null ? part.memoryName : \"LPDDR5\"",
+        "int bayCount = 0;",
+        "if (type != PartType.CASE && this.rowAvailable(type))",
+        "if (!this.rowAvailable(part.type))",
+        "if (!this.rowAvailable(PartType.values()[bay]))",
+        "if (!this.rowAvailable(PartType.values()[i]))",
         "part instanceof TfCardItem tf",
         "tooltip.neonchassis.tf_capacity",
     ):
         assert needle in screen, f"AssemblyScreen missing {needle}"
     assert "int[] selected" not in screen and "Arrays.fill" not in screen
+    assert "boolean active = i == this.focus;" not in screen
+    assert "int bayCount = PartType.values().length - 1;" not in screen
     assert "ensureCaseSelected" not in screen
     assert "if (this.awaiting) {\n            return true;\n        }" in screen
 
@@ -367,6 +408,8 @@ def main() -> None:
             assert f"assets/neonchassis/textures/item/tf_{gb}g.png" in names
             assert f"assets/neonchassis/textures/item/tf_{gb}g_3d.png" in names
         assert b"BoardSlots" in jar.read("dev/neonchassis/PartItem$Features.class")
+        assert b"memoryName" in jar.read("dev/neonchassis/PartItem.class")
+        assert b"LPDDR5 12GB" in jar.read("dev/neonchassis/NeonRegistries.class")
         assert b"capacityGb" in jar.read("dev/neonchassis/TfCardItem.class")
         for language in ("en_us", "zh_cn"):
             lang = json.loads(jar.read(f"assets/neonchassis/lang/{language}.json"))
@@ -387,12 +430,13 @@ def main() -> None:
     print(f"  registered non-case parts: {len(registrations) + len(tf_capacities)} (43 regular + 9 TF cards); named cases: {len(cases)}")
     print(f"  CPUs: {len(actual_cpu)} (all flagged iGPU-capable); GPUs: {len(EXPECTED_GPU)}")
     print("  GPU optional with iGPU (CPU or integrated board); RAM/RAM2 optional with soldered LPDDR; CPU omitted for integrated board")
-    print("  Orange Pi 4 Pro: BOARD bay, SoC Allwinner A733, 2 × Cortex-A76 + 6 × Cortex-A55, iGPU Imagination BXM-4-64, NPU 3 TOPS, LPDDR5")
+    print("  Orange Pi 4 Pro: BOARD bay, SoC Allwinner A733, 2 × Cortex-A76 + 6 × Cortex-A55, iGPU Imagination BXM-4-64, NPU 3 TOPS, LPDDR5 12GB")
     print("  per-board slot profiles: desktop = CPU/COOLER/RAM/RAM2/GPU/NVME/PSU; Orange Pi = COOLER/NVME/PSU/TF only")
     print("  TF capacities: " + ", ".join(f"{gb}GB" for gb in tf_capacities) + "; desktop boards reject TF, Orange Pi TF bay accepts the line")
     print("  persistent bench: 10 inventory slots, NBT Items, drops on removal, server-authoritative install/eject/clear/assemble")
     print("  render fix: nonOpaque() on all non-full block models; 3D preview cancels drawItem's +150 Z offset")
     print("  icon sizes: all 52 non-case hardware models normalized to 16-unit longest extent and centered at (8,8,8)")
+    print("  dynamic UI: unavailable rows stay visible in red and read-only; onboard CPU/GPU/RAM names fill non-expandable rows; NVMe label")
 
 
 if __name__ == "__main__":

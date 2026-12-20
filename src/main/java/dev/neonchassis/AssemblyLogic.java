@@ -291,13 +291,14 @@ public final class AssemblyLogic {
             }
         } else if (bay != PartType.CASE.ordinal()) {
             ItemStack boardStack = bays.getStack(PartType.BOARD.ordinal());
-            if (!boardStack.isEmpty()) {
-                if (!(boardStack.getItem() instanceof PartItem board) || board.boardSlots == null) {
-                    return new Result(false, Text.literal("主板缺少插槽配置"));
-                }
-                if (!board.boardSlots.supports(types[bay])) {
-                    return new Result(false, Text.literal(denialMessage(board, types[bay])));
-                }
+            if (boardStack.isEmpty()) {
+                return new Result(false, Text.literal("请先安装主板，再安装其他配件"));
+            }
+            if (!(boardStack.getItem() instanceof PartItem board) || board.boardSlots == null) {
+                return new Result(false, Text.literal("主板缺少插槽配置"));
+            }
+            if (!board.boardSlots.supports(types[bay])) {
+                return new Result(false, Text.literal(denialMessage(board, types[bay])));
             }
         }
 
@@ -361,7 +362,8 @@ public final class AssemblyLogic {
         return false;
     }
 
-    private static String denialMessage(PartItem board, PartType bay) {
+    /** Shared server/client explanation for a bay the installed board does not physically have. */
+    public static String denialMessage(PartItem board, PartType bay) {
         if ((bay == PartType.RAM || bay == PartType.RAM2) && board.hasLpddr) {
             return "该主板没有内存插槽，仅有板载 LPDDR5";
         }

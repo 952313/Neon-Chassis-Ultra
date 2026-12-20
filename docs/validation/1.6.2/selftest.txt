@@ -1,0 +1,20 @@
+PASS registry counts remain 52 PartItems + 8 named cases
+PASS Orange Pi: integrated CPU name is Allwinner A733
+PASS Orange Pi: integrated GPU default name is Imagination BXM-4-64
+PASS Orange Pi: soldered memory label is LPDDR5 12GB
+PASS Orange Pi available bays unchanged: COOLER/STORAGE/PSU/TF
+PASS memory refusal still explains soldered LPDDR5
+PASS CPU refusal still explains integrated processor
+PASS rog_z890 remains expandable DDR/GPU board without TF
+PASS rog_x870e remains expandable DDR/GPU board without TF
+PASS msi_z890 remains expandable DDR/GPU board without TF
+PASS msi_b650 remains expandable DDR/GPU board without TF
+PASS msi_z790 remains expandable DDR/GPU board without TF
+PASS Orange Pi + TF128 still assembles as 49W / 3 TOPS / LPDDR5
+PASS Orange Pi + TF128 output NBT unchanged: only tf storage, no CPU/GPU/RAM keys
+PASS Orange Pi still rejects DDR RAM in final inspection
+PASS Orange Pi still rejects a discrete GPU in final inspection
+PASS Orange Pi build is valid again after clearing unsupported parts
+PASS Desktop board still rejects TF card in final inspection
+PASS Desktop iGPU baseline still valid at 218W
+SELFTEST_OK passed=19

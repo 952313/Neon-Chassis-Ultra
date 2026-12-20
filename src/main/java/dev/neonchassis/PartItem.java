@@ -24,6 +24,8 @@ public class PartItem extends Item {
     public final String socName;
     public final String cpuDescription;
     public final String igpuName;
+    /** Human-readable soldered memory preset shown when this board has no DIMM bay. */
+    public final String memoryName;
     @Nullable public final BoardSlots boardSlots;
 
     /**
@@ -38,20 +40,22 @@ public class PartItem extends Item {
             @Nullable String socName,
             @Nullable String cpuDescription,
             @Nullable String igpuName,
+            @Nullable String memoryName,
             @Nullable BoardSlots boardSlots) {
-        public static final Features NONE = new Features(false, false, false, null, null, null, null);
+        public static final Features NONE = new Features(false, false, false, null, null, null, null, null);
 
         public static Features igpu() {
-            return new Features(true, false, false, null, null, null, null);
+            return new Features(true, false, false, null, null, null, null, null);
         }
 
         public static Features board(BoardSlots slots) {
-            return new Features(false, false, false, null, null, null, slots);
+            return new Features(false, false, false, null, null, null, null, slots);
         }
 
         public static Features socBoard(
-                String socName, String cpuDescription, String igpuName, boolean hasLpddr, BoardSlots slots) {
-            return new Features(true, hasLpddr, true, socName, cpuDescription, igpuName, slots);
+                String socName, String cpuDescription, String igpuName, boolean hasLpddr,
+                @Nullable String memoryName, BoardSlots slots) {
+            return new Features(true, hasLpddr, true, socName, cpuDescription, igpuName, memoryName, slots);
         }
     }
 
@@ -76,6 +80,7 @@ public class PartItem extends Item {
         this.socName = features.socName();
         this.cpuDescription = features.cpuDescription();
         this.igpuName = features.igpuName();
+        this.memoryName = features.memoryName();
         this.boardSlots = features.boardSlots();
     }
 
@@ -101,7 +106,8 @@ public class PartItem extends Item {
             tooltip.add(Text.translatable("tooltip.neonchassis.npu", npu).formatted(Formatting.AQUA));
         }
         if (hasLpddr) {
-            tooltip.add(Text.translatable("tooltip.neonchassis.lpddr").formatted(Formatting.LIGHT_PURPLE));
+            tooltip.add(Text.translatable("tooltip.neonchassis.lpddr",
+                    memoryName != null ? memoryName : "LPDDR5").formatted(Formatting.LIGHT_PURPLE));
         }
         if (hasIntegratedCpu) {
             tooltip.add(Text.translatable("tooltip.neonchassis.integrated_board").formatted(Formatting.DARK_AQUA));

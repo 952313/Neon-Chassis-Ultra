@@ -10,7 +10,7 @@ import net.minecraft.screen.slot.Slot;
 import net.minecraft.screen.slot.SlotActionType;
 
 /**
- * View into one bench inventory. Only the nine bench bays are tracked as
+ * View into one bench inventory. Only the ten bench bays are tracked as
  * slots so the client receives their ItemStacks from vanilla container sync;
  * the player inventory grid stays the usual client-side player inventory.
  * Vanilla slot actions are disabled because moves are validated server-side

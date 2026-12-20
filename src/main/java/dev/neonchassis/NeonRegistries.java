@@ -39,6 +39,7 @@ public final class NeonRegistries {
             "2 × Cortex-A76 + 6 × Cortex-A55",
             "Imagination BXM-4-64",
             true,
+            "LPDDR5 12GB",
             BoardSlots.ORANGE_PI_4_PRO);
     private static final PartItem.Features BOARD_ROG_Z890 = PartItem.Features.board(BoardSlots.ROG_MAXIMUS_Z890_HERO);
     private static final PartItem.Features BOARD_ROG_X870E = PartItem.Features.board(BoardSlots.ROG_CROSSHAIR_X870E_HERO);

@@ -2,6 +2,8 @@
 
 `BoardSlots.java` 是唯一的插槽能力数据源，`NeonRegistries` 把每个配置绑定到对应主板物品，`AssemblyLogic.install` 在放入时拒绝主板没有的槽位，`AssemblyLogic.inspect` 在最终组装时再次校验（防止旧/改过的 NBT 绕过）。桌面主板与 Orange Pi 的配置都是显式的，不由显示名或芯片组字符串猜测。
 
+1.6.2 界面说明：GUI 中原来的“存储/STORAGE”显示名现为 **NVMe**；内部枚举 `PartType.STORAGE`、NBT/成品键 `storage` 为存档兼容保留。所有左侧行始终显示，主板没有的舱位是红色只读行（不可点击/聚焦/取回），不再隐藏；无主板时只有 CASE/BOARD 正常，服务器也要求先装 BOARD 再装其他配件。Orange Pi 缺少的 CPU/RAM/RAM2/GPU 行以红色显示板载默认值（`Allwinner A733`、`LPDDR5 12GB`、`Imagination BXM-4-64` 等），仍不能装独立配件。
+
 资料查阅日期：2026-12-20。以下为**模组中实际可用的舱位**；“有”表示官方规格存在该物理接口，不表示模组实现了全部通道/全部卡型。
 
 | 模组物品 ID | 资料核对的具体型号 | CPU 插槽 | DDR5 DIMM（模组 RAM1 / RAM2） | 独立显卡插槽 | M.2 NVMe（STORAGE） | TF / microSD 卡槽 | 配置常量 |
