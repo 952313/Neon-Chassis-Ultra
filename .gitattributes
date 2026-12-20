@@ -1,0 +1,9 @@
+# Normalize source and documentation to LF in the repository.
+* text=auto eol=lf
+
+# Keep binary game assets, compiled artifacts and archives untouched.
+*.jar binary
+*.png binary
+*.zip binary
+*.class binary
+*.pyc binary

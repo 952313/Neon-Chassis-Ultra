@@ -1,0 +1,73 @@
+NEON CHASSIS 1.5.0-ULTRA - THIRD-PARTY ASSET ATTRIBUTION
+===================================================
+
+The furniture, appliance, peripheral and PC-hardware artwork in this release
+is adapted from the independent, licensed 3D models listed below. The models
+are generic illustrations, not official manufacturer CAD files.
+
+CC BY 4.0 - attribution required
+---------------------------------
+The following models are by vinish.dev (https://vinish.dev/free-3d-models/)
+and licensed under Creative Commons Attribution 4.0 International:
+https://creativecommons.org/licenses/by/4.0/
+
+From the "Computers" collection (https://vinish.dev/free-3d-models/computers/):
+  "Gaming PC"             -> item icon rog_hyperion
+  "Panoramic Gaming PC"   -> item icon rog_helios
+  "Workstation"           -> item icon rog_mesh
+  "Office PC"             -> item icon corsair_4000d
+  "Cube PC"               -> item icon cooler_master_nr200p
+  "Motherboard"           -> item icons rog_z890, rog_x870e, msi_z890,
+                             msi_b650, msi_z790
+  "Graphics Card"         -> item icons nvidia_5090, nvidia_4080s,
+                             amd_7900xtx
+
+From the "PC Parts" collection (https://vinish.dev/free-3d-models/pc-parts/):
+  "PC Case"               -> block model and icon pc_case
+  "RAM Kit"               -> item icons ddr5_6000, ddr5_7200, ddr5_5600
+  "AIO Liquid Cooler"     -> item icons rog_ryujin, rog_lc280
+  "RGB Case Fan"          -> item icon rog_fans
+  "Power Supply"          -> item icons rog_thor1200, rog_strix850, msi_ai1300
+  "NVMe SSD"              -> item icons nvme_4t, nvme_2t
+
+CHANGES MADE: The original 3D assets were rendered into transparent 128x128
+item icons. Their accent lighting, PCB colours or metal trims were recoloured
+for visual distinction between generic hardware variants. "PC Case" was also
+converted to an axis-aligned voxel block model with a quantised palette map.
+Some translucent glass was omitted so that interiors remain visible. These
+modified assets are distributed under CC BY 4.0 as adaptations of the sources.
+
+CC0 1.0 - public domain dedication
+----------------------------------
+The following independent models are by Grab3D (https://grab3d.com/) and
+published under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/):
+
+  Tools:      Workbench
+  Furniture:  Office Desk, Chesterfield Sofa, Double Bed, Bookshelf,
+              Floor Lamp, Area Rug, Dining Chair, Dining Table, Old Wardrobe,
+              Wall Clock
+  Food:       Refrigerator, Microwave, Coffee Machine
+  Electronics: Computer Monitor, Television, Washing Machine, Mechanical
+              Keyboard, Computer Mouse, Headphones, CPU Processor
+  City:       Wall AC Unit
+
+Each page is at https://grab3d.com/models/<category>/<slug>/ where the slugs
+are: workbench; office-desk, chesterfield-sofa, bed, bookshelf, floor-lamp,
+rug, dining-chair, dining-table, old-wardrobe, wall-clock; refrigerator,
+microwave, coffee-machine; computer-monitor, television, washing-machine,
+keyboard, computer-mouse, headphones, cpu; wall-ac-unit.
+
+CHANGES MADE: The models were converted to voxel/palette-map block models,
+and/or rendered to transparent 128x128 inventory icons. The fifteen CPU item
+renders were recoloured into distinct warm and cool colour variants.
+
+KayKit Furniture Bits 1.0 - CC0 1.0
+-----------------------------------
+"Cactus Pot" (addon asset cactus_medium_A), created by Kay Lousberg
+(https://www.kaylousberg.com/), from KayKit Furniture Bits 1.0:
+https://github.com/KayKit-Game-Assets/KayKit-Furniture-Bits-1.0
+The cactus was converted to a voxel/palette-map block model and an icon.
+
+The original license texts and upstream credit lines are bundled under
+assets/neonchassis/licenses/. The procedural conversion and recolouring tools
+and a per-asset provenance map are included in the full source project.

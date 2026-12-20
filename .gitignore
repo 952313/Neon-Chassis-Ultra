@@ -1,0 +1,34 @@
+# Local backups, research downloads, diagnostics and runtime evidence.
+# These stay in the working copy only and are never published to GitHub.
+/others/
+
+# Large third-party build toolchain and generated build outputs.
+# Keep the verified release artifact in dist/, but not compile caches.
+/.build-libs/
+/build/
+/.gradle/
+/runtime-test/
+/run/
+/logs/
+
+# Release directory: keep distributable JARs, ignore previews and temporary files.
+/dist/*
+!/dist/*.jar
+
+# Python bytecode and local environments (including vendored generator tools).
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# IDE, editor and OS metadata.
+.idea/
+.vscode/
+*.iml
+.classpath
+.project
+.settings/
+*.swp
+*~
+.DS_Store
+Thumbs.db

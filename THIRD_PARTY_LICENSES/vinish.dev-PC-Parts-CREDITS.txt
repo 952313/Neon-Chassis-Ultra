@@ -1,0 +1,17 @@
+Credit lines for PC Parts (CC BY 4.0). Copy the lines for the models you use.
+
+"PC Parts Set" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"RAM Kit" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Power Supply" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"RGB Case Fan" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"NVMe SSD" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"SATA SSD" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Hard Disk Drive" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Desktop Processor" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"AIO Liquid Cooler" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"PC Case" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"PCIe WiFi Card" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Optical Drive" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+
+If you use the whole pack, one line is enough:
+"PC Parts" by vinish.dev (https://vinish.dev/free-3d-models/pc-parts/), CC BY 4.0
