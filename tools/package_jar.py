@@ -1,7 +1,7 @@
 """Build the distributable JAR from javac output and current resources.
 
-The original 1.0.1 binary supplies the manifest only; all compiled classes are
-replaced with the locally compiled 1.5.0-Ultra classes. Resources come from
+The original 1.0.1 binary supplies the manifest and baseline structure; all compiled classes are
+replaced with the locally compiled classes for the current mod_version. Resources come from
 src/main/resources and fabric.mod.json is taken from the current source tree.
 """
 
@@ -16,11 +16,20 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "build" / "libs" / "neonchassis-1.0.1.jar"
-CLASSES_JAR = ROOT / "build" / "classes" / "neonchassis-1.5.0-Ultra-intermediary.jar"
 RESOURCES = ROOT / "src" / "main" / "resources"
 DIST = ROOT / "dist"
-OUTPUT = DIST / "neonchassis-1.20.1-1.5.0-Ultra.jar"
-VERSION = "1.5.0-Ultra"
+
+
+def read_version() -> str:
+    for line in (ROOT / "gradle.properties").read_text(encoding="utf-8").splitlines():
+        if line.startswith("mod_version="):
+            return line.split("=", 1)[1].strip()
+    raise SystemExit("mod_version is missing from gradle.properties")
+
+
+VERSION = read_version()
+CLASSES_JAR = ROOT / "build" / "classes" / f"neonchassis-{VERSION}-intermediary.jar"
+OUTPUT = DIST / f"neonchassis-1.20.1-{VERSION}.jar"
 
 
 def sha(data: bytes) -> str:
@@ -73,7 +82,7 @@ def main() -> None:
         assert result.testzip() is None
         compiled_after = {name: sha(result.read(name)) for name in result.namelist() if name.endswith(".class")}
         compiled_expected = {name: sha(data) for name, data in compiled_files.items()}
-        assert compiled_after == compiled_expected and len(compiled_after) == 24
+        assert compiled_after == compiled_expected and len(compiled_after) == len(compiled_files)
         embedded = json.loads(result.read("fabric.mod.json"))
         assert embedded["version"] == VERSION
         source_files = {

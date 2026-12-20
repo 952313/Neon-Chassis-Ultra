@@ -102,3 +102,13 @@ b7c335b4085314ed2894ef60a26684ca79c479e5b98f108219171ce7b25b72b0
 ```
 
 预览图在 [`build/asset-previews`](build/asset-previews/)：`blocks-overview.png` 是重新转换后的游戏内方块造型，`items-overview.png` 是原模型的透明背包渲染；二者字体仅为说明拼图，不属于模组资源。
+
+## 1.6.0-Ultra 新增：Orange Pi 4 Pro 原创美术（本项目 MIT）
+
+Orange Pi 4 Pro 的 128×128 图标、256×256 3D 手持模型调色板和方块元素 JSON 不是从 Grab3D、Vinish 或 KayKit 素材重着色/重烘焙而来，也没有使用厂商 CAD。它们由 `tools/generate_orange_pi_assets.py` 程序化绘制原始橙色单板机造型（GPIO、金属接口、SoC、内存颗粒、指示灯等），按本项目 MIT 许可提供。生成输出：
+
+- `src/main/resources/assets/neonchassis/textures/item/orange_pi_4_pro.png`
+- `src/main/resources/assets/neonchassis/textures/item/orange_pi_4_pro_3d.png`
+- `src/main/resources/assets/neonchassis/models/item/orange_pi_4_pro.json`
+
+运行示例（需要 Pillow、numpy，以及 `tools/vendor` 中已有依赖）：`python tools/generate_orange_pi_assets.py`。脚本会覆盖上述三个生成文件；不会修改旧有第三方资产。Orange Pi、Allwinner A733 等名称仅用于硬件兼容性说明，模组与厂商无隶属关系。

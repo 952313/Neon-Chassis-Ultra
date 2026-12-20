@@ -44,7 +44,10 @@ public class PcCaseItem extends BlockItem {
         NbtCompound nbt = stack.hasNbt() ? stack.getNbt() : null;
         int npu = nbt != null ? nbt.getInt("npu") : 0;
         tooltip.add(Text.translatable("tooltip.neonchassis.npu", npu).formatted(Formatting.AQUA));
-        boolean hasBuild = nbt != null && nbt.contains("cpu", NbtElement.STRING_TYPE);
+        // Old builds always contained "cpu"; integrated boards such as Orange Pi
+        // have no separate CPU item, so new builds also write "assembled".
+        boolean hasBuild = nbt != null
+                && (nbt.getBoolean("assembled") || nbt.contains("cpu", NbtElement.STRING_TYPE));
         if (!hasBuild) {
             tooltip.add(Text.translatable("tooltip.neonchassis.empty_case").formatted(Formatting.DARK_GRAY));
             return;

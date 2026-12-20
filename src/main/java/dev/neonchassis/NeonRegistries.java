@@ -30,7 +30,15 @@ public final class NeonRegistries {
     public static final Map<String, PartItem> PARTS = new LinkedHashMap<>();
     public static Item OS_MODIFIER;
     public static BlockEntityType<PcCaseBlockEntity> PC_CASE_BE;
+    public static BlockEntityType<AssemblyBenchBlockEntity> ASSEMBLY_BENCH_BE;
     public static net.minecraft.screen.ScreenHandlerType<AssemblyScreenHandler> ASSEMBLY;
+    private static final PartItem.Features IGPU = PartItem.Features.igpu();
+    /** Product name is Orange Pi 4 Pro; A733 is the SoC model, not the item name. */
+    private static final PartItem.Features ORANGE_PI_4_PRO = PartItem.Features.socBoard(
+            "Allwinner A733",
+            "2 × Cortex-A76 + 6 × Cortex-A55",
+            "Imagination BXM-4-64",
+            true);
 
     private NeonRegistries() {}
 
@@ -71,6 +79,8 @@ public final class NeonRegistries {
         }, PcCaseItem::new);
         PC_CASE_BE = Registry.register(Registries.BLOCK_ENTITY_TYPE, id("pc_case"),
                 FabricBlockEntityTypeBuilder.create(PcCaseBlockEntity::new, NeonBlocks.PC_CASE).build());
+        ASSEMBLY_BENCH_BE = Registry.register(Registries.BLOCK_ENTITY_TYPE, id("assembly_bench"),
+                FabricBlockEntityTypeBuilder.create(AssemblyBenchBlockEntity::new, NeonBlocks.ASSEMBLY).build());
         registerCase("rog_hyperion");
         registerCase("rog_helios");
         registerCase("rog_mesh");
@@ -105,25 +115,28 @@ public final class NeonRegistries {
         part("msi_z890", PartType.BOARD, "LGA1851", 30, 0);
         part("msi_b650", PartType.BOARD, "AM5", 22, 0);
         part("msi_z790", PartType.BOARD, "LGA1700", 28, 0);
-        part("amd_9950x", PartType.CPU, "AM5", 170, 0);
-        part("amd_9800x3d", PartType.CPU, "AM5", 120, 0);
-        part("intel_285k", PartType.CPU, "LGA1851", 250, 0, 13);
-        part("intel_14900k", PartType.CPU, "LGA1700", 253, 0);
+        // The single-board computer uses the BOARD bay, but its SoC already integrates
+        // the CPU, iGPU and LPDDR5, so those desktop parts become optional (or CPU nil).
+        part("orange_pi_4_pro", PartType.BOARD, null, 0, 0, 3, ORANGE_PI_4_PRO);
+        part("amd_9950x", PartType.CPU, "AM5", 170, 0, 0, IGPU);
+        part("amd_9800x3d", PartType.CPU, "AM5", 120, 0, 0, IGPU);
+        part("intel_285k", PartType.CPU, "LGA1851", 250, 0, 13, IGPU);
+        part("intel_14900k", PartType.CPU, "LGA1700", 253, 0, 0, IGPU);
 
         // Embedded AI / mobile AI PC processors added in 1.2.0. Their NPU
         // rating is the official NPU Peak TOPS (INT8) figure. Sockets are
         // platform-family gameplay assignments so they fit the existing rigs.
-        part("amd_x199i", PartType.CPU, "AM5", 55, 0, 50);
-        part("amd_x199", PartType.CPU, "AM5", 55, 0, 50);
-        part("amd_x188i", PartType.CPU, "AM5", 55, 0, 50);
-        part("amd_x188", PartType.CPU, "AM5", 55, 0, 50);
-        part("amd_x168i", PartType.CPU, "AM5", 55, 0, 50);
-        part("amd_x168", PartType.CPU, "AM5", 55, 0, 50);
-        part("intel_ultra_x9_388h", PartType.CPU, "LGA1851", 80, 0, 50);
-        part("intel_ultra_x9_378h", PartType.CPU, "LGA1851", 80, 0, 50);
-        part("intel_ultra_x7_368h", PartType.CPU, "LGA1851", 80, 0, 50);
-        part("intel_ultra_x7_358h", PartType.CPU, "LGA1851", 80, 0, 50);
-        part("intel_ultra_x7_358hr", PartType.CPU, "LGA1851", 45, 0, 50);
+        part("amd_x199i", PartType.CPU, "AM5", 55, 0, 50, IGPU);
+        part("amd_x199", PartType.CPU, "AM5", 55, 0, 50, IGPU);
+        part("amd_x188i", PartType.CPU, "AM5", 55, 0, 50, IGPU);
+        part("amd_x188", PartType.CPU, "AM5", 55, 0, 50, IGPU);
+        part("amd_x168i", PartType.CPU, "AM5", 55, 0, 50, IGPU);
+        part("amd_x168", PartType.CPU, "AM5", 55, 0, 50, IGPU);
+        part("intel_ultra_x9_388h", PartType.CPU, "LGA1851", 80, 0, 50, IGPU);
+        part("intel_ultra_x9_378h", PartType.CPU, "LGA1851", 80, 0, 50, IGPU);
+        part("intel_ultra_x7_368h", PartType.CPU, "LGA1851", 80, 0, 50, IGPU);
+        part("intel_ultra_x7_358h", PartType.CPU, "LGA1851", 80, 0, 50, IGPU);
+        part("intel_ultra_x7_358hr", PartType.CPU, "LGA1851", 45, 0, 50, IGPU);
         part("nvidia_5090", PartType.GPU, null, 575, 0);
         part("nvidia_5080", PartType.GPU, null, 360, 0);
         part("nvidia_5070_ti", PartType.GPU, null, 300, 0);
@@ -186,7 +199,11 @@ public final class NeonRegistries {
     }
 
     private static void part(String name, PartType type, String socket, int watts, int supply, int npu) {
-        PartItem item = new PartItem(new Item.Settings().maxCount(16), type, socket, watts, supply, npu);
+        part(name, type, socket, watts, supply, npu, PartItem.Features.NONE);
+    }
+
+    private static void part(String name, PartType type, String socket, int watts, int supply, int npu, PartItem.Features features) {
+        PartItem item = new PartItem(new Item.Settings().maxCount(16), type, socket, watts, supply, npu, features);
         Registry.register(Registries.ITEM, id(name), item);
         PARTS.put(name, item);
     }

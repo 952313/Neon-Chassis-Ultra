@@ -2,8 +2,10 @@ package dev.neonchassis;
 
 import net.minecraft.block.AbstractBlock;
 import net.minecraft.block.Block;
+import net.minecraft.block.BlockEntityProvider;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.MapColor;
+import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.enums.BedPart;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -15,6 +17,7 @@ import net.minecraft.state.property.EnumProperty;
 import net.minecraft.state.property.Properties;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
+import net.minecraft.util.ItemScatterer;
 import net.minecraft.util.StringIdentifiable;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
@@ -31,7 +34,10 @@ public final class NeonBlocks {
     private NeonBlocks() {}
 
     public static AbstractBlock.Settings decor(MapColor color, BlockSoundGroup sound) {
-        return AbstractBlock.Settings.create().mapColor(color).strength(1.2f).sounds(sound);
+        // These blocks use non-full voxel models. Without nonOpaque(), the chunk
+        // mesher treats them as full occluders and culls the top face of the block
+        // beneath them, leaving a block-sized hole that shows the sky through the floor.
+        return AbstractBlock.Settings.create().mapColor(color).strength(1.2f).sounds(sound).nonOpaque();
     }
 
     public enum Os implements StringIdentifiable {
@@ -57,24 +63,53 @@ public final class NeonBlocks {
         }
     }
 
-    public static final class AssemblyBenchBlock extends Block {
+    public static final class AssemblyBenchBlock extends Block implements BlockEntityProvider {
         public AssemblyBenchBlock(Settings settings) {
             super(settings);
         }
 
         @Override
+        public BlockEntity createBlockEntity(BlockPos pos, BlockState state) {
+            return new AssemblyBenchBlockEntity(pos, state);
+        }
+
+        @Override
         public ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {
-            if (!AssemblyOpener.isCase(player.getStackInHand(hand))) {
-                if (!world.isClient) {
-                    player.sendMessage(net.minecraft.text.Text.translatable("message.neonchassis.bench_needs_case"), true);
-                }
-                return ActionResult.CONSUME;
-            }
             if (world.isClient) {
                 return ActionResult.SUCCESS;
             }
-            AssemblyOpener.open(world, player, hand);
+            if (!(world.getBlockEntity(pos) instanceof AssemblyBenchBlockEntity bench)) {
+                return ActionResult.PASS;
+            }
+            ItemStack storedCase = bench.getStack(PartType.CASE.ordinal());
+            if (storedCase.isEmpty()) {
+                ItemStack held = player.getStackInHand(hand);
+                if (hand != Hand.MAIN_HAND || !AssemblyOpener.isCase(held)) {
+                    player.sendMessage(net.minecraft.text.Text.translatable("message.neonchassis.bench_needs_case"), true);
+                    return ActionResult.CONSUME;
+                }
+                // Opening a fresh project seats exactly one held case on the bench.
+                // From then on the project (including its case) lives in the block entity.
+                bench.setStack(PartType.CASE.ordinal(), held.copyWithCount(1));
+                held.decrement(1);
+                if (held.isEmpty()) {
+                    player.setStackInHand(hand, ItemStack.EMPTY);
+                }
+                player.getInventory().markDirty();
+            }
+            AssemblyOpener.open(world, player, bench);
             return ActionResult.CONSUME;
+        }
+
+        @Override
+        public void onStateReplaced(BlockState state, World world, BlockPos pos, BlockState newState, boolean moved) {
+            if (!state.isOf(newState.getBlock()) && world.getBlockEntity(pos) instanceof AssemblyBenchBlockEntity bench) {
+                if (!world.isClient) {
+                    ItemScatterer.spawn(world, pos, bench);
+                    bench.clear();
+                }
+            }
+            super.onStateReplaced(state, world, pos, newState, moved);
         }
     }
 

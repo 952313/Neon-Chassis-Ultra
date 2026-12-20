@@ -1,12 +1,12 @@
 package dev.neonchassis.client;
 
+import dev.neonchassis.AssemblyLogic;
 import dev.neonchassis.AssemblyScreenHandler;
 import dev.neonchassis.NeonChassis;
 import dev.neonchassis.NeonRegistries;
 import dev.neonchassis.PartItem;
 import dev.neonchassis.PartType;
 import dev.neonchassis.PcCaseItem;
-import java.util.Arrays;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.client.MinecraftClient;
@@ -21,9 +21,13 @@ import net.minecraft.util.Identifier;
 import org.joml.Quaternionf;
 
 /**
- * Original dark-neon PC builder console. The interaction pattern is inspired
- * by category bays + inventory selection + live stat readouts used by tactical
- * gun customization screens; no third-party textures or code are copied.
+ * Original dark-neon PC builder console.
+ *
+ * Components are no longer selected by remembering player inventory indexes.
+ * The nine bays shown here are the synced contents of the persistent bench block
+ * entity. Clicking a compatible player inventory stack asks the server to move
+ * one item into its bay; clicking a filled bay returns that item. Closing the
+ * screen leaves every bay untouched on the bench.
  */
 public class AssemblyScreen extends HandledScreen<AssemblyScreenHandler> {
     private static final int PANEL_W = 420;
@@ -42,9 +46,9 @@ public class AssemblyScreen extends HandledScreen<AssemblyScreenHandler> {
     private static final int BUILD_Y = 210;
     private static final int BUILD_W = 88;
     private static final int BUTTON_H = 17;
+    private static final int DETAIL_W = 132;
 
-    private final int[] selected = new int[PartType.values().length];
-    private int focus;
+    private int focus = PartType.CPU.ordinal();
     private boolean awaiting;
     private String statusMessage = "";
     private boolean statusSuccess;
@@ -53,32 +57,24 @@ public class AssemblyScreen extends HandledScreen<AssemblyScreenHandler> {
         super(handler, inventory, title);
         this.backgroundWidth = PANEL_W;
         this.backgroundHeight = PANEL_H;
-        Arrays.fill(this.selected, -1);
     }
 
     @Override
     protected void init() {
         super.init();
-        Arrays.fill(this.selected, -1);
-        this.selected[PartType.CASE.ordinal()] = this.handler.getCaseSlot();
-    }
-
-    private void ensureCaseSelected() {
-        int caseSlot = this.handler.getCaseSlot();
-        if (caseSlot >= 0) {
-            this.selected[PartType.CASE.ordinal()] = caseSlot;
+        // On reopening a saved project, focus the first filled bay so the right
+        // panel immediately shows that component's details (e.g. Orange Pi specs).
+        PartType[] types = PartType.values();
+        for (int i = 0; i < types.length; i++) {
+            if (!this.stackFor(types[i]).isEmpty()) {
+                this.focus = i;
+                break;
+            }
         }
     }
 
     private ItemStack stackFor(PartType type) {
-        if (this.client == null || this.client.player == null) {
-            return ItemStack.EMPTY;
-        }
-        int slot = this.selected[type.ordinal()];
-        if (slot < 0 || slot >= this.client.player.getInventory().size()) {
-            return ItemStack.EMPTY;
-        }
-        return this.client.player.getInventory().getStack(slot);
+        return this.handler.getBenchStack(type);
     }
 
     private static String typeName(PartType type) {
@@ -120,30 +116,30 @@ public class AssemblyScreen extends HandledScreen<AssemblyScreenHandler> {
         return -1;
     }
 
-    private void send() {
+    private void sendAction(int action, int bay, int playerSlot) {
         if (this.awaiting) {
             return;
         }
-        this.ensureCaseSelected();
         this.awaiting = true;
-        this.statusMessage = Text.translatable("gui.neonchassis.assembling").getString();
         this.statusSuccess = false;
+        this.statusMessage = Text.translatable(action == NeonChassis.ACTION_ASSEMBLE
+                ? "gui.neonchassis.assembling" : "gui.neonchassis.working").getString();
         PacketByteBuf buf = PacketByteBufs.create();
-        for (int slot : this.selected) {
-            buf.writeVarInt(slot);
-        }
-        ClientPlayNetworking.send(NeonChassis.ASSEMBLE, buf);
+        buf.writeByte(action);
+        buf.writeInt(bay);
+        buf.writeInt(playerSlot);
+        ClientPlayNetworking.send(NeonChassis.ASSEMBLY_ACTION, buf);
     }
 
-    /** Called on the client render thread when the server validates the build. */
-    public static void receiveAssemblyResult(MinecraftClient client, boolean success, String message) {
+    /** Called on the client render thread when the server reports an action outcome. */
+    public static void receiveAssemblyResult(MinecraftClient client, boolean success, boolean close, String message) {
         if (!(client.currentScreen instanceof AssemblyScreen screen)) {
             return;
         }
         screen.awaiting = false;
         screen.statusSuccess = success;
         screen.statusMessage = message;
-        if (success) {
+        if (success && close) {
             if (client.player != null) {
                 client.player.sendMessage(Text.literal(message), false);
             }
@@ -156,20 +152,24 @@ public class AssemblyScreen extends HandledScreen<AssemblyScreenHandler> {
         context.drawBorder(193, 48, 78, 82, 0xFF2B6177);
         context.fill(196, 51, 268, 53, 0xFF1D4558);
         if (!caseStack.isEmpty()) {
-            // The selected case is a real 3D item model. Rotate it slowly on a
-            // GUI turntable; the preview reacts immediately when another named
-            // case is held and the screen is reopened.
+            // The stored case is a real 3D item model. Rotate it slowly on a GUI
+            // turntable; it stays visible when the project is reopened after leaving.
             float angle = (float) Math.sin(System.nanoTime() / 1_600_000_000.0) * 0.28F;
             context.getMatrices().push();
             context.getMatrices().translate(232.0, 91.0, 140.0);
             context.getMatrices().multiply(new Quaternionf().rotationY(angle));
             context.getMatrices().scale(3.55F, 3.55F, 3.55F);
+            // DrawContext.drawItem adds its own +150 Z translation. Cancel it in
+            // this scaled/rotated matrix; otherwise that Z offset is turned into a
+            // large X orbit and the model swings across the whole console instead
+            // of staying inside the preview frame.
+            context.getMatrices().translate(0.0, 0.0, -150.0);
             context.drawItem(caseStack, -8, -8);
             context.getMatrices().pop();
         }
         int installed = 0;
-        for (int i = 0; i < types.length; i++) {
-            if (i != PartType.CASE.ordinal() && !this.stackFor(types[i]).isEmpty()) {
+        for (PartType type : types) {
+            if (type != PartType.CASE && !this.stackFor(type).isEmpty()) {
                 installed++;
             }
         }
@@ -181,23 +181,27 @@ public class AssemblyScreen extends HandledScreen<AssemblyScreenHandler> {
         context.drawTexture(TEXTURE, this.x, this.y, 0.0F, 0.0F, PANEL_W, PANEL_H, PANEL_W, PANEL_H);
     }
 
+    private void drawDetail(DrawContext context, String text, int line, int color) {
+        context.drawText(this.textRenderer, this.textRenderer.trimToWidth(text, DETAIL_W), 274, line, color, false);
+    }
+
     @Override
     protected void drawForeground(DrawContext context, int mouseX, int mouseY) {
-        this.ensureCaseSelected();
         PartType[] types = PartType.values();
-        PlayerInventory inventory = this.client != null && this.client.player != null ? this.client.player.getInventory() : null;
+        PlayerInventory inventory = this.client != null && this.client.player != null
+                ? this.client.player.getInventory() : null;
         int relMouseX = mouseX - this.x;
         int relMouseY = mouseY - this.y;
 
         // Header.
         context.drawText(this.textRenderer, this.title.getString() + "  //  NEON ASSEMBLY", 14, 7, 0xFFFF7A3D, false);
-        context.drawText(this.textRenderer, "BUILD CONSOLE 1.5", 339, 8, 0xFF52C7D8, false);
+        context.drawText(this.textRenderer, "BUILD CONSOLE 1.6", 339, 8, 0xFF52C7D8, false);
         if (!this.statusMessage.isEmpty()) {
             int statusColor = this.awaiting ? 0xFFFFD166 : this.statusSuccess ? 0xFF61E6A4 : 0xFFFF6666;
             context.drawText(this.textRenderer, this.textRenderer.trimToWidth(this.statusMessage, 214), 192, 21, statusColor, false);
         }
 
-        // Left: eight component bays.
+        // Left: the nine persistent bench bays. A filled bay shows the actual stored item.
         for (int i = 0; i < types.length; i++) {
             int ry = ROW_Y + i * ROW_STEP;
             boolean active = i == this.focus;
@@ -230,15 +234,8 @@ public class AssemblyScreen extends HandledScreen<AssemblyScreenHandler> {
                 int index = inventoryIndex(row, col);
                 int sx = INV_X + col * SLOT_STEP;
                 int sy = inventoryScreenY(row);
-                boolean chosen = false;
-                for (int slot : this.selected) {
-                    if (slot == index) {
-                        chosen = true;
-                        break;
-                    }
-                }
                 context.fill(sx, sy, sx + 17, sy + 17, row == 3 ? 0xFF122237 : 0xFF0E1929);
-                context.drawBorder(sx, sy, 17, 17, chosen ? 0xFFFFB84D : (index == hovered ? 0xFF42D7EB : 0xFF23394D));
+                context.drawBorder(sx, sy, 17, 17, index == hovered ? 0xFF42D7EB : 0xFF23394D);
                 if (inventory != null) {
                     ItemStack stack = inventory.getStack(index);
                     if (!stack.isEmpty()) {
@@ -249,9 +246,9 @@ public class AssemblyScreen extends HandledScreen<AssemblyScreenHandler> {
             }
         }
 
-        // Top-right: live rotating 3D case build preview + focused part details.
+        // Top-right: live rotating 3D case preview + focused part details.
         ItemStack focused = this.stackFor(types[this.focus]);
-        ItemStack previewCase = this.stackFor(types[PartType.CASE.ordinal()]);
+        ItemStack previewCase = this.stackFor(PartType.CASE);
         context.drawText(this.textRenderer, "3D BUILD PREVIEW", 194, 35, 0xFF56C9DA, false);
         this.drawBuildPreview(context, previewCase, types);
         if (focused.isEmpty()) {
@@ -260,50 +257,46 @@ public class AssemblyScreen extends HandledScreen<AssemblyScreenHandler> {
         } else {
             String name = this.textRenderer.trimToWidth(focused.getName().getString(), 134);
             context.drawText(this.textRenderer, name, 274, 52, 0xFFF5F8FB, false);
-            int line = 69;
+            int line = 65;
             if (focused.getItem() instanceof PartItem part) {
+                if (part.socName != null) {
+                    this.drawDetail(context, "SoC  " + part.socName, line, 0xFFFFD166);
+                    line += 11;
+                }
+                if (part.cpuDescription != null) {
+                    this.drawDetail(context, "CPU  " + part.cpuDescription, line, 0xFF9BB8CA);
+                    line += 11;
+                }
                 if (part.socket != null) {
-                    context.drawText(this.textRenderer, "接口  " + part.socket, 274, line, 0xFF9BB8CA, false);
-                    line += 12;
+                    this.drawDetail(context, "接口  " + part.socket, line, 0xFF9BB8CA);
+                    line += 11;
                 }
                 if (part.watts > 0) {
-                    context.drawText(this.textRenderer, "功耗  " + part.watts + " W", 274, line, 0xFF9BB8CA, false);
-                    line += 12;
+                    this.drawDetail(context, "功耗  " + part.watts + " W", line, 0xFF9BB8CA);
+                    line += 11;
                 }
-                context.drawText(this.textRenderer, "NPU  " + part.npu + " TOPS", 274, line, part.npu > 0 ? 0xFFFFD166 : 0xFF7B8FA2, false);
+                if (part.hasIgpu) {
+                    String igpu = part.igpuName != null ? part.igpuName
+                            : Text.translatable("tooltip.neonchassis.igpu.builtin").getString();
+                    this.drawDetail(context, "iGPU  " + igpu, line, 0xFF61E6A4);
+                    line += 11;
+                }
+                if (part.hasLpddr) {
+                    this.drawDetail(context, Text.translatable("tooltip.neonchassis.lpddr").getString(), line, 0xFFD8A8FF);
+                    line += 11;
+                }
+                this.drawDetail(context, "NPU  " + part.npu + " TOPS", line, part.npu > 0 ? 0xFFFFD166 : 0xFF7B8FA2);
             } else if (focused.getItem() instanceof PcCaseItem) {
                 int npu = focused.hasNbt() && focused.getNbt() != null ? focused.getNbt().getInt("npu") : 0;
-                context.drawText(this.textRenderer, "NPU  " + npu + " TOPS", 274, line, npu > 0 ? 0xFFFFD166 : 0xFF7B8FA2, false);
+                this.drawDetail(context, "NPU  " + npu + " TOPS", line, npu > 0 ? 0xFFFFD166 : 0xFF7B8FA2);
             }
         }
 
-        // Bottom-right live telemetry.
-        int draw = 40;
-        int supply = 0;
-        int npu = 0;
-        String board = null;
-        String cpu = null;
-        for (PartType type : types) {
-            if (type == PartType.CASE) {
-                continue;
-            }
-            ItemStack stack = this.stackFor(type);
-            if (!(stack.getItem() instanceof PartItem part)) {
-                continue;
-            }
-            npu += part.npu;
-            if (part.type == PartType.PSU) {
-                supply = part.supply;
-            } else {
-                draw += part.watts;
-            }
-            if (part.type == PartType.BOARD) {
-                board = part.socket;
-            }
-            if (part.type == PartType.CPU) {
-                cpu = part.socket;
-            }
-        }
+        // Bottom-right live telemetry, computed by the very same rule code the server uses.
+        AssemblyLogic.Inspection inspection = AssemblyLogic.inspect(this.handler.getBenchInventory());
+        int draw = inspection.draw();
+        int supply = inspection.supply();
+        int npu = inspection.npu();
         context.drawText(this.textRenderer, "SYSTEM TELEMETRY  //  实时遥测", 190, 147, 0xFF56C9DA, false);
         context.drawText(this.textRenderer, "功耗  " + draw + " W", 190, 160, 0xFFE8F1F8, false);
         String supplyText = supply > 0 ? "/ " + supply + " W" : "/ -- W";
@@ -317,28 +310,49 @@ public class AssemblyScreen extends HandledScreen<AssemblyScreenHandler> {
             context.fill(190, 172, 190 + (int) Math.round(216 * ratio), 175, barColor);
         }
         context.drawText(this.textRenderer, "NPU  " + npu + " TOPS", 190, 180, npu > 0 ? 0xFFFFD166 : 0xFF8195A8, false);
+        StringBuilder features = new StringBuilder();
+        if (inspection.hasIgpu() && !inspection.hasGpu()) {
+            features.append("iGPU");
+        }
+        if (inspection.hasLpddr()) {
+            if (features.length() > 0) {
+                features.append(" · ");
+            }
+            features.append("LPDDR");
+        }
+        if (features.length() > 0) {
+            String label = features.toString();
+            context.drawText(this.textRenderer, label, 406 - this.textRenderer.getWidth(label), 180, 0xFF61E6A4, false);
+        }
         String socket;
         int socketColor;
-        if (board == null || cpu == null) {
-            socket = (board != null ? board : cpu != null ? cpu : "--") + " / --";
+        if (inspection.integratedBoard()) {
+            String soc = inspection.board().socName != null ? inspection.board().socName : "INTEGRATED";
+            socket = "SoC  " + soc;
+            socketColor = 0xFFFFD166;
+        } else if (inspection.boardSocket() == null || inspection.cpuSocket() == null) {
+            socket = "SOCKET  " + (inspection.boardSocket() != null ? inspection.boardSocket()
+                    : inspection.cpuSocket() != null ? inspection.cpuSocket() : "--") + " / --";
             socketColor = 0xFF8195A8;
-        } else if (board.equals(cpu)) {
-            socket = board + "  /  MATCH";
+        } else if (inspection.boardSocket().equals(inspection.cpuSocket())) {
+            socket = "SOCKET  " + inspection.boardSocket() + "  /  MATCH";
             socketColor = 0xFF61E6A4;
         } else {
-            socket = board + " != " + cpu;
+            socket = "SOCKET  " + inspection.boardSocket() + " != " + inspection.cpuSocket();
             socketColor = 0xFFFF6666;
         }
-        context.drawText(this.textRenderer, "SOCKET  " + socket, 190, 193, socketColor, false);
+        context.drawText(this.textRenderer, socket, 190, 193, socketColor, false);
 
         // Original styled buttons (no vanilla ButtonWidget chrome).
-        boolean clearHover = relMouseX >= CLEAR_X && relMouseX < CLEAR_X + CLEAR_W && relMouseY >= CLEAR_Y && relMouseY < CLEAR_Y + BUTTON_H;
+        boolean clearHover = relMouseX >= CLEAR_X && relMouseX < CLEAR_X + CLEAR_W
+                && relMouseY >= CLEAR_Y && relMouseY < CLEAR_Y + BUTTON_H;
         context.fill(CLEAR_X, CLEAR_Y, CLEAR_X + CLEAR_W, CLEAR_Y + BUTTON_H, clearHover ? 0xFF1D4257 : 0xFF132B3B);
         context.drawBorder(CLEAR_X, CLEAR_Y, CLEAR_W, BUTTON_H, clearHover ? 0xFF63E2F4 : 0xFF2D7089);
         String clear = Text.translatable("gui.neonchassis.clear").getString();
         context.drawText(this.textRenderer, clear, CLEAR_X + (CLEAR_W - this.textRenderer.getWidth(clear)) / 2, CLEAR_Y + 4, 0xFFD6F6FF, false);
 
-        boolean buildHover = relMouseX >= BUILD_X && relMouseX < BUILD_X + BUILD_W && relMouseY >= BUILD_Y && relMouseY < BUILD_Y + BUTTON_H;
+        boolean buildHover = !this.awaiting && relMouseX >= BUILD_X && relMouseX < BUILD_X + BUILD_W
+                && relMouseY >= BUILD_Y && relMouseY < BUILD_Y + BUTTON_H;
         context.fill(BUILD_X, BUILD_Y, BUILD_X + BUILD_W, BUILD_Y + BUTTON_H, buildHover ? 0xFFFF8A46 : 0xFFE75A24);
         context.drawBorder(BUILD_X, BUILD_Y, BUILD_W, BUTTON_H, buildHover ? 0xFFFFE6C7 : 0xFFFF9A5C);
         String build = Text.translatable(this.awaiting ? "gui.neonchassis.assembling" : "gui.neonchassis.assemble").getString();
@@ -350,62 +364,78 @@ public class AssemblyScreen extends HandledScreen<AssemblyScreenHandler> {
         if (button != 0) {
             return super.mouseClicked(mouseX, mouseY, button);
         }
+        if (this.awaiting) {
+            return true;
+        }
         double rx = mouseX - this.x;
         double ry = mouseY - this.y;
-        this.ensureCaseSelected();
 
-        // Choose from the actual backpack/hotbar grid.
+        // Clicking a compatible player inventory stack moves one item to its bench bay.
         int invSlot = this.hoveredInventorySlot(mouseX, mouseY);
-        if (invSlot >= 0 && this.client != null && this.client.player != null) {
+        if (invSlot >= 0) {
+            if (this.client == null || this.client.player == null) {
+                return true;
+            }
             ItemStack stack = this.client.player.getInventory().getStack(invSlot);
+            if (stack.isEmpty()) {
+                return true;
+            }
             if (stack.getItem() instanceof PartItem part && part.type != PartType.CASE) {
+                int bay;
                 if (part.type == PartType.RAM) {
-                    int first = PartType.RAM.ordinal();
-                    int second = PartType.RAM2.ordinal();
-                    if (this.selected[first] == invSlot) {
-                        this.selected[first] = -1;
-                        this.focus = first;
-                    } else if (this.selected[second] == invSlot) {
-                        this.selected[second] = -1;
-                        this.focus = second;
-                    } else if (this.selected[first] < 0) {
-                        this.selected[first] = invSlot;
-                        this.focus = first;
-                    } else if (this.selected[second] < 0) {
-                        this.selected[second] = invSlot;
-                        this.focus = second;
+                    if (this.stackFor(PartType.RAM).isEmpty()) {
+                        bay = PartType.RAM.ordinal();
+                    } else if (this.stackFor(PartType.RAM2).isEmpty()) {
+                        bay = PartType.RAM2.ordinal();
                     } else {
-                        int bay = this.focus == second ? second : first;
-                        this.selected[bay] = invSlot;
-                        this.focus = bay;
+                        this.focus = PartType.RAM.ordinal();
+                        this.statusSuccess = false;
+                        this.statusMessage = Text.translatable("message.neonchassis.ram_full").getString();
+                        return true;
                     }
+                } else {
+                    bay = part.type.ordinal();
+                }
+                this.focus = bay;
+                if (!this.stackFor(PartType.values()[bay]).isEmpty()) {
+                    this.statusSuccess = false;
+                    this.statusMessage = Text.translatable("message.neonchassis.bay_full").getString();
                     return true;
                 }
-                int bay = part.type.ordinal();
-                this.selected[bay] = this.selected[bay] == invSlot ? -1 : invSlot;
-                this.focus = bay;
+                this.sendAction(NeonChassis.ACTION_INSTALL, bay, invSlot);
+            } else if (stack.getItem() instanceof PcCaseItem) {
+                this.focus = PartType.CASE.ordinal();
+                if (!this.stackFor(PartType.CASE).isEmpty()) {
+                    this.statusSuccess = false;
+                    this.statusMessage = Text.translatable("message.neonchassis.bay_full").getString();
+                    return true;
+                }
+                this.sendAction(NeonChassis.ACTION_INSTALL, PartType.CASE.ordinal(), invSlot);
+            } else {
+                this.statusSuccess = false;
+                this.statusMessage = Text.translatable("message.neonchassis.not_installable").getString();
             }
             return true;
         }
 
-        // Focus a component bay to inspect its stats.
+        // Click a filled component row to take that stored item back; clicking an
+        // empty row only focuses it for inspection.
         for (int i = 0; i < PartType.values().length; i++) {
             int top = ROW_Y + i * ROW_STEP - 1;
             if (rx >= LEFT_X && rx <= LEFT_X + 160 && ry >= top && ry <= top + 13) {
                 this.focus = i;
+                if (!this.stackFor(PartType.values()[i]).isEmpty()) {
+                    this.sendAction(NeonChassis.ACTION_EJECT, i, -1);
+                }
                 return true;
             }
         }
         if (rx >= CLEAR_X && rx < CLEAR_X + CLEAR_W && ry >= CLEAR_Y && ry < CLEAR_Y + BUTTON_H) {
-            Arrays.fill(this.selected, -1);
-            this.selected[PartType.CASE.ordinal()] = this.handler.getCaseSlot();
-            this.focus = PartType.CPU.ordinal();
+            this.sendAction(NeonChassis.ACTION_CLEAR, -1, -1);
             return true;
         }
         if (rx >= BUILD_X && rx < BUILD_X + BUILD_W && ry >= BUILD_Y && ry < BUILD_Y + BUTTON_H) {
-            if (!this.awaiting) {
-                this.send();
-            }
+            this.sendAction(NeonChassis.ACTION_ASSEMBLE, -1, -1);
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);

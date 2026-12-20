@@ -1,99 +1,89 @@
 # Neon Chassis Ultra · 工作区指南
 
-这是 Minecraft **1.20.1 / Fabric** 模组 **Neon Chassis Ultra（霓虹机箱）1.5.0-Ultra** 的工作区。本目录现在就是活动项目根目录：原 `neonchassis-work/` 中修 Bug 所需的源码、资源、工具和当前成品已提升到这里；不需要的历史资料、重复副本、缓存和旧版本已完整归档到 `others/`。
-
-本次整理日期：2026-12-20。**只调整了目录、归档文件并新增说明；没有修改模组逻辑、模型、贴图、翻译、许可证或已验证的成品 JAR。** 唯一的内容改动是让 3 个资源脚本继续指向归档后的研究素材目录，详见下文。
+这是 Minecraft **1.20.1 / Fabric** 模组 **Neon Chassis Ultra（霓虹机箱）** 的活动项目根目录。2026-12-20 先归档整理了原朋友工作区（原 `neonchassis-work/` 已提升到这里），随后完成 **1.6.0-Ultra** 的渲染/组装台修复与可选硬件扩展。历史细节见 [docs/CHANGELOG_1.6.0-Ultra.md](docs/CHANGELOG_1.6.0-Ultra.md)。
 
 ## 项目速览
 
 | 项目 | 值 |
 | --- | --- |
-| 模组 | Neon Chassis Ultra，版本 `1.5.0-Ultra`，mod id `neonchassis` |
-| 平台 | Minecraft 1.20.1、Fabric、Java 17+（构建用 JDK 21 编译到 `--release 17`） |
+| 模组 | Neon Chassis Ultra，当前版本 `1.6.0-Ultra`，mod id `neonchassis` |
+| 平台 | Minecraft 1.20.1、Fabric、Java 17+（JDK 21 编译到 `--release 17`） |
 | 入口 | 主端 `dev.neonchassis.NeonChassis`；客户端 `dev.neonchassis.client.NeonClient` |
-| 当前成品 | [neonchassis-1.20.1-1.5.0-Ultra.jar](dist/neonchassis-1.20.1-1.5.0-Ultra.jar)（1,530,053 字节） |
-| 成品 SHA-256 | `c35c5d7cf0f565a2c81d5150829481f8924e0205182328dfd375d81f98162058`，与发布记录一致 |
+| 当前成品 | [neonchassis-1.20.1-1.6.0-Ultra.jar](dist/neonchassis-1.20.1-1.6.0-Ultra.jar)（1,557,662 字节） |
+| 成品 SHA-256 | `5c5943af696662c79f5a6ed392a1989d09b9fb7147faecabf3d174ec9583dbb1` |
+| 上一版 | [neonchassis-1.20.1-1.5.0-Ultra.jar](dist/neonchassis-1.20.1-1.5.0-Ultra.jar)，1,530,053 字节，哈希 `c35c5d7c…f98162058`，保留用于回退/对照 |
 | 许可证 | 原创代码/美术为 MIT；第三方素材许可见 [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES/) 与 [docs/ASSET_SOURCES.md](docs/ASSET_SOURCES.md) |
 
-先读 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)：里面有源码文件地图、组装数据流、NBT 约定、构建/校验工具说明，以及按 Bug 类型查找入口的索引。
+先读 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)：源码文件地图、组装/持久化数据流、NBT 约定、构建与校验工具、按 Bug 类型找入口。本轮变更、规则表、Orange Pi 命名说明和验证证据在 [docs/CHANGELOG_1.6.0-Ultra.md](docs/CHANGELOG_1.6.0-Ultra.md)。
+
+## 1.6.0-Ultra 做了什么
+
+- **渲染异常**：`NeonBlocks.decor(...)` 统一 `.nonOpaque()`，非满格家具/机箱/组装台不再让区块剔除下方草方块顶面（截图里的整格纯蓝洞）。实机放置 `pc_case`、`assembly_bench`、`sofa` 复核地面完整。
+- **组装台持久槽位**：新增 `AssemblyBenchBlockEntity`（9 槽，`Items` NBT 持久化）。点击背包兼容硬件只取 1 个放进对应槽；点击已装槽取回；CLEAR 返还全部；破坏组装台掉落全部；关闭界面/走开物品仍在台面，含机箱的半成品可空手重开。旧客户端“只记背包槽位号”的 `selected[]` 已删除，全部移动服务端校验。
+- **3D 预览**：抵消 `DrawContext.drawItem` 的内部 +150 Z 平移，修复旋转时机箱横向甩出预览框扫过整个界面的问题；重新打开会聚焦已装部件。
+- **可选规则**：单独 RAM1 + 空 RAM2 合法；所有当前 CPU 按实际 iGPU 标记，GPU 可选；Orange Pi 等带板载 LPDDR 的主板可省两条内存；没有 iGPU 的 CPU/主板仍需独显。散热、存储、电源、90% 电源余量仍必需，遥测与服务器共用 `AssemblyLogic.inspect`。
+- **Orange Pi 4 Pro**：`neonchassis:orange_pi_4_pro`，作为集成 SoC 单板机占主板槽。产品名是 **Orange Pi 4 Pro**；**Allwinner A733** 是 SoC 型号；CPU 字段是 `2 × Cortex-A76 + 6 × Cortex-A55`；iGPU 是 `Imagination BXM-4-64`；NPU `3 TOPS`；板载 LPDDR5。无需另装 CPU，可省 GPU 和系统 RAM；有独立 3D 手持模型 + 128×128 原创建模图标。未编造功耗（额外 `watts=0`，基础 40W 规则仍生效）。
+- **构建**：新增 `tools/build_mod.py` 一键离线编译/重映射/打包；`tools/package_jar.py` 从 `gradle.properties` 读版本；`tools/verify_npu.py` 更新为新规则/新类/新协议断言。
 
 ## 目录结构
 
 ```text
 D:\MinecraftMod20261220\
-├─ README.md                     本指南（整理后新增）
-├─ docs\                         项目文档与后续维护说明
-│  ├─ ARCHITECTURE.md            架构、数据流、修 Bug 入口（整理后新增）
-│  ├─ CHANGELOG_1.3.0.md         历史版本的改动与验证记录（只读历史，不再改）
-│  ├─ CHANGELOG_1.4.0.md
-│  ├─ CHANGELOG_1.4.1.md
-│  ├─ CHANGELOG_1.5.0-Ultra.md   当前版本的变动、边界与验证
-│  ├─ CPU_NPU.md                 CPU / NPU 数值说明
-│  ├─ ASSET_SOURCES.md           第三方素材来源与署名
-│  └─ OPEN_SOURCE_README.md      原开源发布说明的快照（其中 release/ 等为旧布局）
-├─ src\main\java\dev\neonchassis\ 14 个 Java 源文件（入口、注册、逻辑、方块、物品、客户端 UI）
+├─ README.md                     本指南
+├─ docs\                         项目文档与维护说明
+│  ├─ ARCHITECTURE.md            当前架构、数据流、工具与修 Bug 入口
+│  ├─ CHANGELOG_1.6.0-Ultra.md   本轮修复/功能/规则/验证（当前版本）
+│  ├─ CHANGELOG_1.5.0-Ultra.md   旧版本历史记录（保留原文）
+│  ├─ CHANGELOG_1.3.0.md / 1.4.0 / 1.4.1
+│  ├─ CPU_NPU.md                 CPU/NPU 硬件表与历史说明
+│  ├─ ASSET_SOURCES.md           第三方素材来源与 Orange Pi 原创美术说明
+│  ├─ OPEN_SOURCE_README.md      原开源发布说明快照（旧布局）
+│  └─ validation\1.6.0-Ultra\    本轮实机截图与 Fabric 自检输出
+├─ src\main\java\dev\neonchassis\ 15 个 Java 源文件（编译为 27 个运行时 class）
 ├─ src\main\resources\            fabric.mod.json、语言、模型、贴图、数据表、资产署名
-├─ tools\                        打包、资源生成、静态校验、客户端冒烟测试脚本
-│  └─ vendor\                    资源生成用的第三方 Python 库（trimesh 等）
+├─ tools\                         build_mod.py、package_jar.py、verify_npu.py、validate_assets.py、资源生成/测试脚本
+│  ├─ generate_orange_pi_assets.py  Orange Pi 原创图标/3D 模型生成器
+│  └─ vendor\                    资源生成用第三方 Python 库（trimesh 等）
 ├─ THIRD_PARTY_LICENSES\         第三方许可证原文/摘要
-├─ build.gradle                  标准 Fabric Loom 1.6.12 构建配置
-├─ gradle.properties             版本、映射与依赖坐标
-├─ settings.gradle               Gradle 仓库与项目名
-├─ LICENSE                       MIT 许可证（本项目原创部分）
-├─ dist\                         仅保留当前已验证成品 JAR
-├─ build\                        仅保留当前打包/重映射仍直接使用的少量产物（见下）
-├─ .build-libs\                  离线编译/重映射用的库、映射和依赖缓存（保留，勿当垃圾删）
-└─ others\                       所有非必需文件的备份归档
-   ├─ README.md                  归档说明、来源→位置对照、恢复/校验方法
-   ├─ MANIFEST.tsv               1,913 个归档文件的 SHA-256 / 大小 / 原路径 / 现路径
-   ├─ source-release\            开源发布包解压副本 + 原始 ZIP（与当时工作副本内容一致）
-   ├─ research\model-research\   原始 3D 素材研究资料（仅重新生成美术资源时需要）
-   ├─ diagnostics\               12 月 20 日崩溃/启动日志与旧诊断脚手架
-   ├─ release-history\           旧版本 JAR、旧备份、旧预览图
-   ├─ runtime\                   隔离运行测试的游戏目录、运行库副本与日志
-   ├─ build-history\             旧构建日志、旧 class 产物、资源预览、Python 字节码缓存
-   └─ empty-leftovers\           空 `.tmp` 与空的根级 `tools` 目录壳
+├─ build.gradle / gradle.properties / settings.gradle / LICENSE
+├─ dist\                         当前 1.6.0-Ultra 成品 + 上一版 1.5.0-Ultra 成品（均纳入 Git）
+├─ build\                        本地生成物：命名/重映射 JAR、当前 class（被 .gitignore 忽略）
+├─ .build-libs\                  本地离线构建工具链与依赖（被忽略，勿删）
+└─ others\                       整理时建立的本地备份归档（被忽略，不参与运行/打包/Git）
+   ├─ README.md / MANIFEST.tsv   归档说明与 1,913 个文件的 SHA-256 清单
+   ├─ source-release\            1.5.0-Ultra 开源发布包解压副本 + ZIP（与当时工作源码一致）
+   ├─ research\model-research\   原始 3D 素材研究（只供重新生成美术）
+   ├─ diagnostics\               2026-12-20 旧崩溃/启动日志与旧诊断脚手架
+   ├─ release-history\           旧版本 JAR/旧预览
+   ├─ runtime\                   旧隔离测试运行时
+   ├─ build-history\             旧构建日志/旧 class/旧预览/旧字节码缓存
+   └─ empty-leftovers\           空目录壳
 ```
 
-### 为什么 `build/` 和 `.build-libs/` 没全部归档
+### 构建与离线依赖
 
-当前版本同时保留两套构建线索：
+- `tools/build_mod.py` 使用本机 JDK、`.build-libs/minecraft-named.jar`、`.build-libs/remapped/*.jar`（Fabric API named 模块）、`.build-libs/compile-libs/*.jar`（Minecraft 的非原生 Java 依赖）与 `.build-libs/remapper/*.jar`（TinyRemapper 所需 ASM），输出 `build/classes/neonchassis-<version>-{named,intermediary}.jar` 并调用 `package_jar.py`。`package_jar.py` 仍读取 `build/libs/neonchassis-1.0.1.jar` 作为基线清单/旧资源模板，并验证 class 数、资源哈希与嵌入版本。
+- `.build-libs/` 与 `build/` 均被 Git 忽略；重新克隆后需用标准 Gradle/Loom 或自行准备这些离线依赖。`build.gradle` 是标准 Fabric Loom 1.6.12 配置，但当前机器 PATH 无 `gradle`、项目无 Gradle Wrapper，本轮用 `build_mod.py` 构建。运行 `tools/build_mod.py` 前设置好 `JAVA_HOME`（JDK 21）并使用带 Pillow/numpy 的 Python 环境生成资源。
+- `tools/build_assets.py` 重新烘焙全部第三方家具体素资源时仍需 `others/research/model-research`；3 个相关脚本的 `RESEARCH` 路径已指向归档处。`tools/generate_orange_pi_assets.py` 只生成 Orange Pi 的原创图标/模型，不依赖研究目录。
+- `tools/runtime_smoke_test.py` 与 `tools/extract_compile_deps.py` 仍硬编码旧机器 `C:\Users\19901\...` 路径，未改；本轮隔离客户端测试在 `.work` 用独立临时脚本搭建，没有写回这两个历史脚本。
 
-- `build.gradle` 是标准的 Fabric Loom 配置，但目录里没有 Gradle Wrapper，当前环境 PATH 中也没有 `gradle`，所以本次没有运行 Gradle 构建。
-- 朋友发布 1.5.0-Ultra 用的是自定义流程：`javac --release 17` → TinyRemapper（intermediary）→ `tools/package_jar.py`。这个流程目前没有一条完整的脚本入口，`tools/package_jar.py` 会直接读取下面两项，因此它们被保留：
-  - `build/libs/neonchassis-1.0.1.jar`：打包脚本用作基线 JAR（只借它的清单与基础结构）；
-  - `build/classes/neonchassis-1.5.0-Ultra-intermediary.jar`：1.5.0-Ultra 已编译并重映射的 24 个 class。
-  - 同时保留 `build/classes/neonchassis-1.5.0-Ultra-named.jar` 与 `build/classes/java/main-1.5.0-Ultra/`，供后续重新编译/重映射时参考。
-- `.build-libs/` 是离线编译与重映射所需的依赖/映射缓存（约 38 MB），不是运行期内容。是否迁移到正式依赖管理可以等修 Bug 流程稳定后再决定。
-
-**归档区 `others/` 不参与运行和打包。** 需要重新生成美术资源时，3 个脚本现在直接指向 `others/research/model-research`（见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)）。如果以后搬走 `others/`，请同步调整这些路径。
-
-## 整理结果
-
-- 整理前有 **2,501 个原始文件（212,674,700 字节）**；逐文件 SHA-256 扫描后只做同一工作区内的移动。最终：**1,913 个文件进入 `others/`（161,693,898 字节）**，**588 个原始文件保留为活动项目**（含 3 个仅改路径的资源脚本），全部原始文件有着落，无丢失、无内容变化。
-- `others/MANIFEST.tsv` 对每个归档文件记录归档时 SHA-256、字节数、原路径、现路径；整理后重新校验 **1,913/1,913 通过**。
-- 移除了 `tools/` 及其 vendored trimesh 中上一环境留下的 Python 字节码缓存（`.pyc`，共 111 个文件），保留全部第三方源码与许可证。
-- 原来难以分辨的两个 `neonchassis` 目录已合并为一个活动源码树：`neonchassis-1.5.0-Ultra-open-source` 是 `neonchassis-work` 的发布快照（当时 315 个 `src` 文件逐一哈希相同），现整体留在 `others/source-release/`；其 ZIP 解压内容与解压目录 605 个文件完全一致。`neonchassis-work/src` 与发布包源码相同，后续只维护根目录的 `src/`，不要再同时改两份。
-- `model-research`、崩溃日志、旧 `mod-diagnosis` 脚手架、旧版本与测试运行时不属于源代码或运行依赖，已全部移入 `others/`。
-
-详细的归档分类、数量与恢复方法见 [others/README.md](others/README.md)。
-
-## 整理后已运行的检查
+## 已验证项（1.6.0-Ultra）
 
 ```powershell
 python tools\validate_assets.py
-# exit 0：VALIDATION_OK；23 个方块模型、32,856 个元素、73 个 128×128 图标、50 个 3D 手持模型
+# exit 0：VALIDATION_OK；23 方块模型、32,856 元素、74 个 128×128 图标、51 个 3D 手持模型
 
 python tools\verify_npu.py
-# exit 0：NPU_AND_CPU_VERIFY_OK；CPU/GPU/NPU 表、可选 RAM2、结果包与成品 JAR 字节码断言
+# exit 0：NEONCHASSIS_VERIFY_OK；43 PartItem + 8 命名机箱；规则/协议/持久化/预览/27 个重映射 class 断言
 ```
 
-此外已核对：当前 [dist 成品 JAR](dist/neonchassis-1.20.1-1.5.0-Ultra.jar) SHA-256 与发布文档/发布包一致；活动 `src/` 与整理前快照哈希一致。**本次整理没有启动 Minecraft，也没有重新打包覆盖已验证成品**；原发布记录中的实际客户端启动验证属于 1.5.0-Ultra 的历史证据，归档在 `others/build-history/build/`。
+- Fabric 运行时自检（MC 1.20.1 + Fabric Loader 0.20.1 + Java 21，真实注册表和最终 JAR）：**54 项全部通过**，包括规则矩阵、Orange Pi 最小配置、NBT 往返恢复（[原始结果](docs/validation/1.6.0-Ultra/selftest.txt)）。
+- 隔离实机客户端：启动并加载世界；放置机箱/组装台/沙发后地面完整无蓝洞（[截图](docs/validation/1.6.0-Ultra/placed-blocks-render-fixed.png)）；真实点击放入 Orange Pi、散热、NVMe、电源，Esc 关闭后空手重开仍在台面；拒绝在 Orange Pi 上另装 CPU；完成最小 Orange Pi 组装并读取成品 NBT（`npu:3, watts:54, assembled:1b, board:"orange_pi_4_pro", cooler:"rog_fans", storage:"nvme_2t", psu:"rog_strix850", case:"rog_hyperion"`，无 `cpu/gpu/ram/ram2`）；保存退出后用最终 JAR 重启并加入同一世界。
+- 验证边界：修复后的 3D 预览 GUI 未重新截图（测试窗口最后被最小化）；EJECT/CLEAR 的鼠标路径未实机逐项点击；未测多人同时打开、光影/大型整合包兼容性。把成品放进自己的游戏前建议备份存档。
 
-## 开始修 Bug 前需要知道的环境现状
+## Git 与历史归档
 
-- 已初始化本地 Git 仓库（`main` 分支）并推送到私有 GitHub 仓库 [952313/Neon-Chassis-Ultra](https://github.com/952313/Neon-Chassis-Ultra)。`.gitignore` 不提交 `others/`、`.build-libs/`、`build/`、`runtime-test/`、`logs/` 等本地备份或产物；源码、工具、文档与 `dist/` 中已验证的当前 JAR 纳入版本控制。初始基线之后的改动请从新分支开始，并保留 `others/source-release/` 作为整理前快照。
-- 当前机器能找到 Java 21（`javac`/`java`），默认 Python 3.11；资源校验需要的 Pillow 在随环境的 Python 运行时可用。没有发现 Gradle 可执行文件，项目也没有 `gradlew`。
-- [tools/runtime_smoke_test.py](tools/runtime_smoke_test.py) 与 [tools/extract_compile_deps.py](tools/extract_compile_deps.py) 里**硬编码了朋友旧机器的路径** `C:\Users\19901\...`，本机不存在这些目录；本次未改这两个脚本，它们的用途是隔离客户端冒烟测试与旧依赖提取，需要适配真实游戏目录后才能运行。
-- 归档里 `diagnostics` 的崩溃报告是 **neonchassis 1.4.0** 的创造栏重复条目崩溃，1.4.1/1.5.0 已改动相关注册与创造栏拆分；这些旧日志不能直接当作当前 Ultra 的 Bug 复现证据。原始日志可能包含本机路径/账号信息，不要公开上传。
-- 真正修改代码、模型或版本号后，应按 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 的构建/验证说明重新生成产物，并更新新的变更记录；历史 CHANGELOG 不应回写。
+- 已初始化 Git 仓库 `main` 并推送到私有仓库 [952313/Neon-Chassis-Ultra](https://github.com/952313/Neon-Chassis-Ultra)。`.gitignore` 排除 `others/`、`.build-libs/`、`build/`、`.work/` 与缓存；源码、工具、文档和 `dist/` JAR 纳入版本控制。
+- 整理时原始 **2,501 个文件**的去向：**1,913 个 → `others/`（161,693,898 字节）**，**588 个原始文件保留为活动项目**；归档清单逐一 SHA-256 校验通过。整理期间只改了 `tools/build_assets.py`、`tools/grab3d_download.py`、`tools/grab3d_meta.py` 的素材路径；后续 1.6.0-Ultra 的功能改造见 CHANGELOG，不影响 `others/` 归档完整性。
+- `others/source-release/` 的 1.5.0-Ultra 快照与 ZIP 是整理前原样备份；不要把它和当前根源码混改。`others/diagnostics` 的崩溃是 1.4.0 历史问题，原始日志可能含旧机器路径/账号信息，不要公开上传。
+- 本轮临时搭建的 `.work/`（约 781 MiB 的隔离运行时、测试世界、自检工具与日志）已经清理，不再残留也不提交；主要验证证据已保存在 `docs/validation/1.6.0-Ultra/`。`.gitignore` 仍保留 `/.work/` 以忽略将来的本地草稿。

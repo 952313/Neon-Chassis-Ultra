@@ -1,0 +1,55 @@
+PASS registries: 43 parts and 8 named cases
+PASS Orange Pi: BOARD, NPU 3, iGPU, LPDDR, integrated CPU
+PASS Orange Pi product/SoC/core/iGPU strings are separate fields
+PASS Orange Pi adds no invented TDP and needs no socket
+PASS desktop CPU reports iGPU only
+PASS desktop board adds no iGPU/LPDDR
+PASS all 15 CPUs expose the iGPU capability
+PASS empty bench fails with a case message
+PASS socketed build without GPU is ready: 
+PASS empty GPU bay uses CPU iGPU
+PASS socketed iGPU build: 220W, 1200W supply, NPU 0
+PASS matching socket is reported
+PASS no RAM without LPDDR is rejected
+PASS GPU cannot substitute for missing RAM
+PASS discrete GPU optional; adds 320W
+PASS missing cooler rejected
+PASS missing storage rejected
+PASS missing PSU rejected
+PASS CPU/board socket mismatch rejected
+PASS CPU without iGPU and no GPU rejected
+PASS non-iGPU CPU works with a discrete GPU
+PASS Orange Pi minimal: no CPU, GPU, RAM or RAM2: 
+PASS integrated board supplies CPU, iGPU, LPDDR5
+PASS Orange Pi optional bays really empty
+PASS Orange Pi build: 54W with rog_fans/nvme_2t/rog_strix850, NPU 3
+PASS Orange Pi output NBT stores board and case
+PASS Orange Pi output NBT: NPU 3, watts 54, assembled=1b
+PASS Orange Pi output omits absent optional parts
+PASS Orange Pi output records its installed cooler/storage/PSU
+PASS createOutput leaves bench intact
+PASS consumeBays empties all occupied bays
+PASS separate CPU rejected with integrated Orange Pi
+PASS Orange Pi also accepts optional RAM and discrete GPU (+12W +320W)
+PASS Orange Pi CPU bay stays empty with optional RAM/GPU
+PASS 220W over 90% of 244W rejected
+PASS 220W within 90% of 245W accepted
+PASS single module in RAM2 (RAM1 empty) also accepted
+PASS RAM1 only, optional RAM2 empty valid
+PASS socketed output records CPU/board/RAM1
+PASS socketed iGPU output omits GPU/RAM2, assembled=1b
+PASS RAM accepted in RAM2 bay
+PASS Orange Pi accepted in BOARD bay
+PASS case accepted in CASE bay
+PASS component refused in CASE bay
+PASS component refused in wrong bay
+PASS registered CPU accepted in CPU bay
+PASS block entity type is registered for persistence and recreates as AssemblyBenchBlockEntity
+PASS NBT round trip preserves CASE bay
+PASS NBT round trip preserves Orange Pi BOARD bay
+PASS NBT round trip preserves nested NBT in stored stack
+PASS NBT round trip keeps empty optional bays empty
+PASS out-of-range bay access is safely empty
+PASS clear empties persistent bench inventory
+PASS clearing restored copy does not mutate original bench
+SELFTEST_OK passed=54

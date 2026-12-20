@@ -4,26 +4,19 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.screen.SimpleNamedScreenHandlerFactory;
 import net.minecraft.text.Text;
-import net.minecraft.util.Hand;
-import net.minecraft.util.TypedActionResult;
 import net.minecraft.world.World;
 
-/** Opens the console only when the player uses the assembly bench with a case. */
+/** Opens the console backed by the bench's persistent inventory. */
 public final class AssemblyOpener {
     private AssemblyOpener() {}
 
-    public static TypedActionResult<ItemStack> open(World world, PlayerEntity player, Hand hand) {
-        ItemStack held = player.getStackInHand(hand);
-        if (hand != Hand.MAIN_HAND || !isCase(held)) {
-            return TypedActionResult.pass(held);
+    public static void open(World world, PlayerEntity player, AssemblyBenchBlockEntity bench) {
+        if (world.isClient) {
+            return;
         }
-        if (!world.isClient) {
-            int caseSlot = player.getInventory().selectedSlot;
-            player.openHandledScreen(new SimpleNamedScreenHandlerFactory(
-                    (syncId, inventory, p) -> new AssemblyScreenHandler(syncId, inventory, caseSlot),
-                    Text.translatable("gui.neonchassis.assembly.title")));
-        }
-        return TypedActionResult.success(held, world.isClient());
+        player.openHandledScreen(new SimpleNamedScreenHandlerFactory(
+                (syncId, inventory, p) -> new AssemblyScreenHandler(syncId, inventory, bench),
+                Text.translatable("gui.neonchassis.assembly.title")));
     }
 
     public static boolean isCase(ItemStack stack) {

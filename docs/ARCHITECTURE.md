@@ -1,121 +1,148 @@
-# Neon Chassis Ultra 架构与修 Bug 入口
+# Neon Chassis Ultra 架构与维护入口
 
-> 对应源码：1.5.0-Ultra（Minecraft 1.20.1 / Fabric / Java 17+）。本文件是 2026-12-20 整理工作区时基于源码、构建工具与既有文档写成的导航，**不是新的 Bug 报告，也不表示任何未修复问题已解决**。具体的路径与行为以当前源码为准。
+> 对应源码：**1.6.0-Ultra**（Minecraft 1.20.1 / Fabric / Java 17+）。2026-12-20 编写并随本轮修复更新。本文是导航与设计说明；版本改动、数值证据见 [CHANGELOG_1.6.0-Ultra.md](CHANGELOG_1.6.0-Ultra.md)，更早版本说明保留原文。
 
 ## 1. 整体思路
 
-这是一个“装饰方块 + 电脑硬件物品 + 装机界面 + 可放置的带配置机箱”的模组：
+模组提供装饰方块、硬件物品、装机界面、可放置的带配置机箱，以及一台有真实槽位的组装台。
 
-- **注册层**：`NeonRegistries` / `NeonBlocks` 注册家具、机箱、普通硬件、机箱方块实体与菜单类型；`NeonChassis` 负责两个创造标签和网络包接收。
-- **组装规则层**：`AssemblyLogic.assemble` 只在服务端按玩家背包槽位校验配件、计算功耗/NPU/接口，然后消耗材料并输出带 NBT 的机箱。
-- **界面层**：`client.AssemblyScreen` 负责选件、遥测、3D 机箱转台预览与发包；`AssemblyOpener` / `AssemblyScreenHandler` / `client.NeonClient` 是打开与同步的配套。
-- **世界层**：`NeonBlocks` 内的方块负责组装台入口、显示器系统切换、机箱 NBT 存取；`PcCaseBlockEntity` 存放置后的配置，`WireLinker` 在放置电子方块时尝试铺设红石线。
-
-普通物品注册表里的 `PartItem` 是数据来源；界面显示和服务器规则各自计算一次遥测。**修改功耗、接口、NPU 或槽位顺序时，要同时检查这两条路径和校验脚本。**
+- **注册层**：`NeonRegistries` / `NeonBlocks` 注册放置方块、机箱/硬件物品、方块实体与菜单类型；`NeonChassis` 负责两个创造标签及网络动作分发。
+- **规则层**：`AssemblyLogic` 是服务端权威规则与组装台槽位操作。`inspect(Inventory)` 只读评估，同时用于客户端遥测和服务器校验；`install/eject/clear` 从/向玩家背包移动；`assemble` 从台面实际物品产出 NBT 成品。
+- **持久存储层**：`AssemblyBenchBlockEntity` 是组装台的 9 槽 `Inventory`；`AssemblyScreenHandler` 只负责槽位同步与菜单生命周期；`PcCaseBlockEntity` 保存已放置的成品机箱配置。
+- **界面层**：`client.AssemblyScreen` 绘制/处理点击/发包；`AssemblyOpener` 打开真实容器；`client.NeonClient` 注册渲染与回执接收。
+- **世界表现层**：`NeonBlocks` 负责组装台入口/掉落、显示器 OS、机箱放置掉落与家具碰撞设置；`WireLinker` 是简单的红石线美化逻辑，不等同于完整线缆系统。
 
 ## 2. Java 源文件地图
 
-源根：`src/main/java/dev/neonchassis/`，共 14 个 `.java` 文件；编译成 24 个运行时 class（含枚举、内部类与 `AssemblyLogic$Result`）。
+源根：`src/main/java/dev/neonchassis/`，**15 个 `.java`** 文件 → 编译为 **27 个运行时 class**（含枚举、内部类和 Result/Inspection/Features 等记录）。
 
-| 文件 | 角色 | 修改时重点关注 |
+| 文件 | 角色 | 修改时关注 |
 | --- | --- | --- |
-| `NeonChassis.java` | `ModInitializer` 主入口 | 创建主标签 `neonchassis:main` 和命名机箱专属 `neonchassis:cases`；注册 S2C 包 ID `assembly_result`；注册 C2S `assemble` 接收器：读 `PartType.values().length` 个 VarInt，确认当前 `ScreenHandler` 是 `AssemblyScreenHandler`，调用 `AssemblyLogic.assemble`，再发结果 |
-| `NeonRegistries.java` | 注册与数据表 | 方块/物品/方块实体/菜单类型的 ID；8 个命名机箱 `registerCase`；19 个 `decor`（加组装台、电竞桌、显示器、通用机箱共 23 个放置方块）；普通配件 `part(name,type,socket,watts,supply[,npu])`；物品组/ID 的修改会影响 `verify_npu.py` 与语言/资源键 |
-| `NeonBlocks.java` | 方块行为与设置 | `AssemblyBenchBlock.onUse` 是组装界面入口；`GamingDeskBlock` 单格化并兼容历史 `PART` 状态；`MonitorBlock` 用 `OsModifierItem` 轮换 `Os` 属性；`PcCaseBlock` 放置/掉落/选取时复制并恢复机箱 NBT |
-| `AssemblyLogic.java` | 服务端组装核心规则 | 校验槽位数、机箱是否在主手背包槽、重复槽位、类型匹配、可选 `RAM2`、主板/CPU 接口、电源余量；计算 `draw=40+各配件watts`、`supply=PSU.supply`、`npu` 求和；写入 NBT，扣材料，给成品或掉落；返回 `Result(success, Text)` |
-| `PartType.java` | 槽位枚举 | 顺序：`CASE, BOARD, CPU, COOLER, RAM, RAM2, GPU, STORAGE, PSU`。网络两端靠同一顺序解释 VarInt 数组；改顺序/增删槽位必须两端一致并同步改 UI |
-| `PartItem.java` | 普通硬件物品 | `type/socket/watts/supply/npu` 元数据；旧构造委托给 6 参数构造；CPU 悬浮提示显示 `tooltip.neonchassis.npu` |
-| `PcCaseItem.java` | 可放置机箱物品（`BlockItem`） | 通用与命名机箱都用它；`getTranslationKey()` 按 `caseId`；悬浮提示从 NBT 的 `CONFIG_KEYS` 读取 `case/board/cpu/cooler/ram/ram2/gpu/storage/psu`，重建注册名显示；缺 `npu` 默认 0；只有 `cpu` 为字符串才算已组装 |
-| `PcCaseBlockEntity.java` | 放置机箱的方块实体 | 内存字段 `data`；`writeNbt` 写入 `build` 子复合标签，`readNbt` 从 `build` 复制回来 |
-| `AssemblyOpener.java` | 界面打开入口 | 仅 `Hand.MAIN_HAND` 且物品是 `PcCaseItem`；只在服务端调用 `openHandledScreen`，将玩家库存选中槽 `selectedSlot` 作为机箱槽传给 `AssemblyScreenHandler`；返回 `TypedActionResult` |
-| `AssemblyScreenHandler.java` | 服务端菜单/同步 | 用单值 `PropertyDelegate` 将 `caseSlot` 同步到客户端；`canUse` 当前恒为真；`quickMove` 不转移物品；本身没有槽位映射，背包格完全由客户端自定义绘制/命中 |
-| `WireLinker.java` | 电子方块自动连线尝试 | 向周围 ±8/±2/±8 找曼哈顿距离最近的电子方块，若距离 ≤16 则沿 X 再 Z 铺 `REDSTONE_WIRE`（只替换空气/已有红石线，下面须是固体）；不是实际线缆/网络系统 |
-| `OsModifierItem.java` | 系统切换工具物品 | 仅作为 `MonitorBlock.onUse` 的判定标记，无其他逻辑 |
-| `client/NeonClient.java` | `ClientModInitializer` | 绑定 `AssemblyScreen` 到菜单类型；注册 `assembly_result` 的客户端接收器并在 client 线程调用 `AssemblyScreen.receiveAssemblyResult`；仅在 JVM 属性 `neonchassis.verifyCreative=true` 时执行创造标签条目验证打印 `NEONCHASSIS_CREATIVE_VERIFY ...` |
-| `client/AssemblyScreen.java` | 装机 GUI（主要交互面） | 420×240 面板；36 个玩家背包格的手动命中 `hoveredInventorySlot`/`inventoryIndex`；维护 `selected[]`、`focus`、`awaiting`、`statusMessage`；`mouseClicked` 处理选件/清空/完成组装；`send()` 写槽位数组；`receiveAssemblyResult` 恢复按钮/显示红色失败或成功关闭并聊天栏输出；`drawBuildPreview` 用当前所持机箱物品模型做 3D 旋转展示 |
+| `NeonChassis.java` | `ModInitializer` 主入口 | 创造标签（`main` / `cases`）；注册 C2S `assembly_action`（byte action、int bay、int playerSlot），切到 server 线程后仅在当前菜单为 `AssemblyScreenHandler` 且 `canUse(player)` 为真时分发 `AssemblyLogic.install/eject/clear/assemble`；发送 `assembly_result`（success、close、message）并 `screen.sendContentUpdates()` |
+| `NeonRegistries.java` | 注册与数据表 | 23 放置方块、8 命名机箱 + 通用 pc_case、42 普通硬件 + Orange Pi 4 Pro = 43 个 `PartItem`；`ASSEMBLY_BENCH_BE` 方块实体类型；`IGPU` 给现有 15 款 CPU；`ORANGE_PI_4_PRO` 能力；`part(name,type,socket,watts,supply[,npu[,features]])` |
+| `NeonBlocks.java` | 方块设置/行为 | `decor()` 统一 `.nonOpaque()`（渲染修复）；`AssemblyBenchBlock implements BlockEntityProvider`，首次开台移动 1 个手持机箱、`onStateReplaced` 破坏掉落并清空；`GamingDeskBlock` 单格化兼容旧 PART；`MonitorBlock` OS 轮换；`PcCaseBlock` 放置/破坏/选取 NBT |
+| `AssemblyBenchBlockEntity.java` | 台面持久容器 | `SIZE=9`；`DefaultedList<ItemStack>`；实现 `Inventory`；NBT 列表 `Items` 每项 `Slot` + `ItemStack.writeNbt`；`canPlayerUse` 检查方块实体仍在及距离；不实现 ticker |
+| `AssemblyLogic.java` | 规则核心 + 台面操作 | `Inspection(ready,message,draw,supply,npu,board,cpu,hasRam,hasGpu)` 共享只读评估；`acceptsBay`；`install` 只取 1 个且检测空槽/类型/集成 CPU 冲突；`eject` 整件取回；`clear` 全部返还；`assemble` 调 `createOutput` + `consumeBays` + 给玩家/掉落；溢出掉落见 `giveOrDrop` |
+| `AssemblyOpener.java` | 开界面 | 仅服务端 `open(world,player,bench)`，玩家实体打开 `AssemblyScreenHandler` 工厂；`isCase` 检查 `PcCaseItem` |
+| `AssemblyScreenHandler.java` | 菜单/同步 | 服务端 backing 为真实 BE；客户端 backing 为 `SimpleInventory(9)`；仅添加 9 个起点 `(-10000,-10000)` 的同步用 `Slot`（界面自绘，不用 vanilla 格子），不把玩家背包格加入菜单；重写 `onSlotClick` 为空禁止 vanilla 取放绕过规则；`canUse` 服务端验证 BE 仍在/距离；对外 `getBenchInventory`、`getBenchStack` |
+| `PartType.java` | 槽位枚举/网络顺序 | `CASE, BOARD, CPU, COOLER, RAM, RAM2, GPU, STORAGE, PSU`。9 槽 enum ordinal 同时是 BE 存储下标、NBT 键和 UI 行；修改顺序/增删槽位须迁移旧 NBT/客户端一致 |
+| `PartItem.java` | 硬件物品与能力 | 字段 `type/socket/watts/supply/npu`；`Features` 的 `hasIgpu/hasLpddr/hasIntegratedCpu` 决定可选规则；描述字段 `socName/cpuDescription/igpuName` 只用于展示，不能当能力开关；tooltip 分行显示 SoC/CPU/iGPU/NPU/LPDDR/集成板说明 |
+| `PcCaseItem.java` | 可放置机箱物品 | `caseId`、翻译键 `item.neonchassis.<caseId>`；tooltip 从根层 NBT `case/board/cpu/cooler/ram/ram2/gpu/storage/psu/watts/npu` 读取；`hasBuild = assembled 为真 OR 旧 cpu 字符串存在`；NPU 缺省 0；通用物品翻译键 `item.neonchassis.pc_case` |
+| `PcCaseBlockEntity.java` | 已放置机箱 BE | `data` 放在 `{build:{...}}` 子标签；`PcCaseBlock` 放置复制物品根 NBT 到 data，破坏/替换掉落/中键选取恢复同配置 |
+| `WireLinker.java` | 外观性自动铺线 | 放置电子方块时向周围范围找最近电子方块并尝试铺红石线；不是线缆/网络系统 |
+| `OsModifierItem.java` | OS 切换标记物品 | 仅 `MonitorBlock.onUse` 使用，无其他逻辑 |
+| `client/NeonClient.java` | `ClientModInitializer` | 绑定 `AssemblyScreen`；接收 `assembly_result` 读 success/close/message 并切 client 线程调用 `AssemblyScreen.receiveAssemblyResult`；`neonchassis.verifyCreative` 调试打印 |
+| `client/AssemblyScreen.java` | 装机 GUI（420×240，自绘） | 读同步槽 `handler.getBenchStack`；`init` 聚焦首个非空槽；点击背包格判断目标槽并发 `ACTION_INSTALL`；点击非空台面槽发 `ACTION_EJECT`；CLEAR/ASSEMBLE 发对应动作；`awaiting` 期间忽略点击；成功/失败回执；`drawBuildPreview` 3D 预览；右侧详情与底部遥测（`AssemblyLogic.inspect`） |
 
-## 3. 组装链路（从点击到 NBT 成品）
+## 3. 组装台流程（1.6.0 起）
 
-1. **打开**：玩家主手拿任意 `PcCaseItem` 对组装台右键。`NeonBlocks.AssemblyBenchBlock.onUse` 检查 `AssemblyOpener.isCase(stack)`；没有机箱时动作栏提示 `message.neonchassis.bench_needs_case`。打开只由服务端 `AssemblyOpener.open` 完成，并把当前 `selectedSlot` 写入 `AssemblyScreenHandler` 的 `caseSlot`。
-2. **选件（纯客户端状态）**：`AssemblyScreen.init` 清空 `selected` 后把 `CASE` 槽设为 `caseSlot`。点击背包中普通 `PartItem` 时按 `part.type.ordinal()` 记录该背包槽；点击 RAM 时选第一槽 `RAM`，再点可放第二槽 `RAM2`，或取消已选。`CASE` 不能从背包格重新选择。焦点 `focus` 只用于右侧详情。红框/蓝框表示已选/悬停。
-3. **提交**：点击右下“完成组装”且 `!awaiting` 时，`send()` 设 `awaiting=true`、显示“正在组装…”，按 `PartType.values()` 顺序向 `neonchassis:assemble` 发送每个 `selected[i]`（未选为 `-1`）。
-4. **服务端校验与产出**：`NeonChassis` 的接收器读相同数量的 VarInt；若 `player.currentScreenHandler instanceof AssemblyScreenHandler`，取 `getCaseSlot()`，调用 `AssemblyLogic.assemble(player, slots, caseSlot)`，先发一条动作栏文本，再发送 `neonchassis:assembly_result`（布尔 success + 字符串 message）。
-   - `AssemblyLogic` 检查槽位长度、`caseSlot` 范围、对应背包槽仍是机箱、`CASE` 槽只允许 `-1` 或 `caseSlot`。
-   - `RAM2` 为 `-1` 是合法的（单条 RAM 可完成）；非空 RAM2 接受任意 `PartType.RAM` 物品；其余槽要求 `part.type == types[i]`，且所选背包槽不能重复（机箱槽也记入已用）。
-   - 每件已选硬件的 `npu` 相加；功耗基数 40W，非 PSU 配件加 `part.watts`；PSU 取 `part.supply`。要求主板与 CPU 的 `socket` 非空且相等；`supply > 0` 且 `draw <= supply * 0.9`。
-   - 通过后新建同种机箱 `ItemStack`，写 NBT：每个有选件的槽以小写槽名为 key，值是该物品注册 ID 的 **path**（`Registries.ITEM.getId(item).getPath()`）；`watts`、`npu` 为整数。随后把所有已选非机箱配件的对应背包槽各 `decrement(1)`，机箱槽 `decrement(1)`；`player.giveItemStack(out)` 失败则 `player.dropItem(out,false)`。
-5. **客户端回执**：`NeonClient` 接收并切回 client 线程 → `AssemblyScreen.receiveAssemblyResult`。服务器拒绝或文本一般留在 GUI 顶部显示红色原因，`awaiting` 恢复为 false；成功时 `awaiting=false`、发白色聊天栏消息并 `client.setScreen(null)` 关闭界面。若此时已经不是 `AssemblyScreen`，客户端忽略回执。
+### 打开与退出
 
-### 修这条链路时要额外注意
+1. 服务端 `AssemblyBenchBlock.onUse` 先取 BE。若 `CASE` 槽为空：必须**主手**持有 `PcCaseItem`，把持有堆叠中的 **1 个**复制到 `CASE` 槽、原堆叠减 1（空则清手）；否则动作栏提示。若 `CASE` 非空，直接打开现有项目（空手也行，手持别的机箱也不会覆盖）。
+2. `AssemblyOpener.open` → `SimpleNamedScreenHandlerFactory` → 服务端构造 `AssemblyScreenHandler(syncId, playerInv, bench)`，客户端由 `ScreenHandlerType` 工厂构造同步副本 `SimpleInventory(9)`。打开菜单时 vanilla 容器同步把 9 个槽发送到客户端。
+3. 关闭界面（Esc/走远触发 `canUse` false）只结束观看，不返还、不清空。`AssemblyBenchBlock.onStateReplaced` 在方块被移除/替换时检查旧 BE，`world.isClient` 为假则 `ItemScatterer.spawn` 掉落全部槽再 `bench.clear()`，避免跨维度或手滑丢失。
+4. 方块实体写入区块 NBT；`AssemblyBenchBlockEntity.readNbt/writeNbt` 的自检用 `createNbtWithId()` → `BlockEntity.createFromNbt` 进行了真实重建验证（见 changelog/validation）。
 
-- `selected[]`、`caseSlot`、背包实际内容分属客户端状态/同步字段/服务端背包。选件只记槽位号；是否仍为同一物品、是否被其它操作改动，应以服务端实际读取为准。
-- `PartType` 顺序既是 UI 行顺序又是网络数组下标和 NBT key 来源；`CASE` 也占数组第 0 位，但左侧渲染循环把九种类型都画出来（标题/注释写“八个组件舱位”，显示计数只算非 CASE 的已选槽）。这是读界面代码时容易混淆的地方。
-- 服务端和客户端各写了一套功耗/供给/NPU/接口计算逻辑，不是共用一个方法；只改一边会出现遥测和真实结果不一致。
-- 现在没有协议版本字段；客户端/服务端安装不匹配的模组版本时，用不同 `PartType` 顺序解释包会出问题。
+### 玩家点击到服务端动作
 
-## 4. 物品元数据、NBT 与资源约定
+- **放入**：`AssemblyScreen.mouseClicked` 命中背包格，若有普通 `PartItem`：RAM 优先选空 `RAM1`，否则空 `RAM2`，都满本地提示；其他件目标为 `part.type.ordinal()`；空槽且非集成板 CPU 冲突时 `sendAction(ACTION_INSTALL,bay,invSlot)`。把焦点设到目标槽。服务端 `AssemblyLogic.install` 再验证：菜单/范围、背包索引 0..35、非空、`acceptsBay`、目标槽必须空、不能给集成板装独立 CPU、已有独立 CPU 时不能直接装集成板；通过后 `copyWithCount(1)` 放槽，原堆叠 `decrement(1)`，空则置 `ItemStack.EMPTY`。**只放一个**，原堆叠剩余留在玩家背包。
+- **取回**：点击左侧有物品的槽（行边界由 `ROW_Y + i*ROW_STEP` 计算）→ `ACTION_EJECT,bay,-1` → 服务端 `AssemblyLogic.eject` 把该槽物品副本 `giveOrDrop` 给玩家；成功入包或溢出掉落均清槽。空的槽点击只切焦点。
+- **清空**：CLEAR → `ACTION_CLEAR` → 遍历全部槽返还/掉落，清空。
+- **完成组装**：按钮 / `ACTION_ASSEMBLE` → `sendAction` 设 `awaiting=true`，显示“正在组装…”，所有交互暂时忽略防连点；服务端 `AssemblyLogic.assemble` 通过 `inspect` 才创建成品、消耗所有非空槽各 1（当前每槽一件，所以全部变空）并 `giveOrDrop(out)`；发送回执 `success=true,close=true` 客户端聊天栏输出并 `setScreen(null)`。失败则 `success=false,close=false`，顶部红字显示原因，`awaiting=false` 可继续修改。成功/失败都发 feedback；安装/取回/清空也回一条反馈并复位 awaiting。
+- `ScreenHandler.onSlotClick` 完全空实现，客户端也不加玩家背包到 `slots`，因此不能用数字键交换、Shift 点击、丢弃键把台面物品绕过 `AssemblyLogic` 拿走。自定义 3D 槽位显示位于屏幕外，不参与 `HandledScreen` 的焦点/高亮。
 
-- **普通硬件**：`NeonRegistries.register()` 中 `part(...)` 的数据是唯一注册源；`NeonRegistries.PARTS` 供主创造标签列出。当前代码 `verify_npu.py` 断言 42 个普通 `PartItem`、8 个命名机箱、15 个 CPU（含 11 个带 NPU 的移动/嵌入式型号）和 11 个 GPU。新增/改数值时同步检查静态表、工具提示、模型/贴图/语言。
-- **机箱成品 NBT**：放在物品 NBT 根层；示例键为 `case`、`board`、`cpu`、`cooler`、`ram`、`ram2`、`gpu`、`storage`、`psu`、`watts`、`npu`。`case` 是例如 `rog_hyperion`/`pc_case` 的注册 path；`PcCaseItem` 用 `new Identifier("neonchassis", storedValue)` 重建物品 ID。空机箱无配置 NBT；有 NBT 不代表已装过，tooltip 以 `cpu` 字符串判断“已组装”，`npu` 缺省读 0。
-- **放置后的 NBT**：`PcCaseBlock.onPlaced` 把持有物品的 NBT 复制到 `PcCaseBlockEntity.data`；没有 `case` 时补上机箱 ID 并 `markDirty()`。破坏/替换方块时 `onStateReplaced` 从非空 `data` 重建对应 `PcCaseItem` 并 `dropStack`；`getPickStack`（创造中键选取）同样带配置。方块实体的持久化结构是 `{build: {...}}`，与物品根层 NBT 不同一层。铁砧重命名等物品修改/旧 NBT 兼容是排错时值得跟踪的边界。
-- **主代理入口**：`src/main/resources/fabric.mod.json` 声明 `main → dev.neonchassis.NeonChassis`、`client → dev.neonchassis.client.NeonClient`、mod id `neonchassis`、版本占位 `${version}`、依赖 `fabricloader >=0.15.0`、`minecraft ~1.20.1`、`java >=17`、`fabric-api *`。
-- **资源**（`src/main/resources/assets/neonchassis/`）：
-  - `lang/en_us.json`、`zh_cn.json`：物品、创造标签、GUI、tooltip 等翻译键；某些画面文本（“3D BUILD PREVIEW”“已装 n/8”等）直接写在 Java 里。
-  - `blockstates/`、`models/block/`、`textures/block/`：23 个放置方块的方块状态/体素模型/256×256 调色板贴图；`models/item/`、`textures/item/` 是普通物品/机箱/硬件的图标与 3D 手持模型贴图；`textures/gui/assembly.png` 是 420×240 控制台背景；`os_modifier.png` 是小占位贴图。
-  - `licenses/` 与 `ASSET_CREDITS.txt`：资产署名随 JAR 分发，清理目录时不能丢。
-- **数据**（`src/main/resources/data/neonchassis/`）：方块战利品表 `loot_tables/blocks/*.json` 与 `tags/blocks/appliances.json`（`WireLinker.electronic` 使用该 tag）。
+### `AssemblyLogic.inspect` 规则（客户端/服务端共用）
 
-## 5. 工具、构建与验证
+`Inspection` 的 `draw` 已含 `BASE_DRAW=40`；`supply` 取 PSU 的 `supply`；`npu` 为所有非空配件 npu 之和（包括 Orange Pi 3 TOPS 及 285K 的 13）。检查顺序大致是：槽位数据/类型 → 机箱 → 主板 → CPU/集成冲突/插座 → 散热 → 内存 → 显卡 → 存储 → 电源/余量。
 
-### 5.1 当前成品怎样来的
+| 项 | 1.6.0 行为 |
+| --- | --- |
+| 机箱 | CASE 必须 `PcCaseItem`；没有则缺机箱 |
+| 主板/SoC | BOARD 必须普通 `PartItem` 且 type BOARD；Orange Pi 是 `hasIntegratedCpu=true` 的 BOARD |
+| CPU | 普通板必须有 CPU 且 `board.socket == cpu.socket`（非空）；集成板 CPU 槽必须为空，出现独立 CPU 报错；集成板无需比较 socket |
+| 散热/存储/电源 | 三者仍需安装；PSU `supply>0`，`draw*10 <= supply*9`（90%，整数计算） |
+| 显卡 | `hasGpu` 真可直接用；空时仅当 `cpu.hasIgpu || board.hasIgpu` 允许；否则提示缺独显/核显。既支持 iGPU 又另装独显也合法 |
+| 内存 | `hasRam = RAM 或 RAM2 非空`；`board.hasLpddr` 为真时 RAM1/RAM2 都可空且仍可另装；否则至少一条，不要求必须在 RAM1（单条在 RAM2 也按至少一条接受） |
+| RAM2 槽物品 | 任意 `PartType.RAM` 或 RAM2 类型均可入 RAM2；普通硬件按自身类型入同 ordinal 槽；CASE 仅收 `PcCaseItem` |
+| 功耗 | 40 + 所有非 PSU 且非空 PartItem 的 `watts`；空槽不贡献功耗，集成 Orange Pi 自身 `watts=0`；PSU 自身不加入 draw |
+| NPU | 所有已装硬件 npu 求和；普通件为 0；当前 15 款 CPU 与 Orange Pi 有非零值；旧版 PC NBT 缺 npu 读 0 |
 
-根说明与 `docs/CHANGELOG_1.5.0-Ultra.md` 记录：历史发布用 **JDK 21 的 `javac --release 17`** 编译命名类 → **TinyRemapper** 重映射为 intermediary → `tools/package_jar.py` 打包。命名/中间映射的依赖和 class 在 `.build-libs/`、`build/classes/`。这套流程在当前目录**没有一键脚本**；`build/javac-release-1.5.0-Ultra.args` 等原始命令参数/日志已移入 `others/build-history/build/`，只作为历史/重建参考，里面的绝对路径是旧机器的。
+> 能力位建模：现有 15 款 CPU 全部有 iGPU（`IGPU`），普通 5 款桌面主板没有 LPDDR/iGPU/集成 CPU；Orange Pi 4 Pro 是带集成 CPU、iGPU、LPDDR5 的 BOARD。若新增 CPU/主板，优先在 `PartItem.Features` 声明能力，不要把显示名判断散落到规则里。`PartType` 顺序是网络协议和 NBT 槽位的一部分，跨版本客户端/服务端不兼容。
 
-同时保留的标准入口是 `build.gradle`（Fabric Loom `1.6.12` + `maven-publish`，`archiveName=neonchassis`，Java 17）、`gradle.properties`（MC 1.20.1、Yarn `1.20.1+build.10`、Loader 0.16.9、Fabric API 0.92.2+1.20.1、mod_version 1.5.0-Ultra）和 `settings.gradle`。但项目没有 `gradlew`/`gradlew.bat`，当前环境 `Get-Command gradle` 找不到，本次未运行 Loom 构建，不能把“配置存在”当成“已在本机验证能 Gradle 构建”。
+## 4. 物品 NBT 与持久化契约
 
-### 5.2 活动工具
+- **配置完成的机箱物品**（`PcCaseItem` 根层 NBT）：键 `case, board, cpu, cooler, ram, ram2, gpu, storage, psu` 中实际安装的槽才写入，值均为对应物品注册 ID 的 path（如 `orange_pi_4_pro`、`amd_9800x3d`、`rog_hyperion`）；`watts`、`npu` 为整数。1.6.0 起额外写 `assembled:1b`。旧版成品没有 `assembled` 但有 `cpu`，tooltip 兼容两种。仅用空的普通机箱没有这些 NBT。
+- **放置后的机箱**：`PcCaseBlock.onPlaced` 把物品根 NBT 复制到 `PcCaseBlockEntity.data`（无 `case` 则补上机箱 ID）；`PcCaseBlockEntity` 以 `{build:{...}}` 存储；破坏/替换时 `PcCaseBlock.onStateReplaced` 根据 `data.case` 选 `PcCaseItem` 并 `setNbt(data.copy())` 掉落；`getPickStack` 同理。不要把物品根层和 BE `build` 子层混淆。
+- **组装台**：`AssemblyBenchBlockEntity.createNbtWithId()` 产出 `{id:"neonchassis:assembly_bench", Items:[{Slot:0b,id:"...",Count:1b,...},...]}`。`Slot` 是 `PartType.ordinal`；空槽不写入；`readNbt` 清空后按 `Slot & 0xFF` 恢复 `ItemStack.fromNbt`；栈内全部 NBT 原样保存（实测把组装好的配置物品放入 RAM2 测试槽也能往返）。多出的/负 slot 忽略；`getStack` 越界返回 EMPTY。
+- 当前每槽设计容量为一件；`setStack` 只按通常堆叠上限截断但不阻止外部代码放多件。组装消耗每非空槽 1 个，因此正常界面流程会把槽清空；若外挂/命令塞入多件，剩余仍在台面。注意此边界以后再决定是否强制 `getMaxCountPerStack()==1`。
 
-| 工具 | 作用 | 现状/修改提示 |
+## 5. Orange Pi 4 Pro 数据与命名
+
+- 注册 ID `neonchassis:orange_pi_4_pro`，显示名两种语言均为 **Orange Pi 4 Pro**，在普通 `PARTS` 表/创造主标签列出，复用一个 `PartItem`。
+- `type=BOARD`，`socket=null`，`watts=0`（不虚构 TDP；基础 40W 仍计入），`supply=0`，`npu=3`；`Features.socBoard("Allwinner A733", "2 × Cortex-A76 + 6 × Cortex-A55", "Imagination BXM-4-64", true)` → hasIgpu=true, hasLpddr=true, hasIntegratedCpu=true。来源依据：用户提供的规格；官方产品页 SoC/CPU/GPU/NPU/LPDDR5 核对（见 CHANGELOG 链接）。
+- 工具提示分开标注产品名、SoC、CPU 核心配置、iGPU、NPU、板载 LPDDR5；GUI 聚焦显示。**A733 不是另一件要单独选择的 CPU，也不是产品名。**
+- 典型最小合法配置：CASE + Orange Pi BOARD + COOLER + STORAGE + PSU；不算 CPU/GPU/RAM/RAM2。加独显/内存也合法；给集成板加独立 CPU 被拒绝。功耗由实际已装件决定（例如 40+8+6=54W，850W PSU 有充足余量，NPU 3）。产出 NBT 无 `cpu/gpu/ram/ram2` 键，但有 `assembled:1b`。
+- 美术：`models/item/orange_pi_4_pro.json`（325 elements，parent `minecraft:block/block`）、`textures/item/orange_pi_4_pro_3d.png`（256×256 调色板）和 `orange_pi_4_pro.png`（128×128 透明图标）由 `tools/generate_orange_pi_assets.py` 原创绘制，MIT；详见 ASSET_SOURCES。
+
+## 6. 资源与数据
+
+- `src/main/resources/fabric.mod.json`：id `neonchassis`、name `Neon Chassis Ultra`、version `${version}`（打包时替换为 gradle.properties 当前版本），主入口 NeonChassis，客户端入口 NeonClient，依赖 loader ≥0.15.0、MC ~1.20.1、Java ≥17、Fabric API。
+- `assets/neonchassis/lang/en_us.json`、`zh_cn.json`：所有物品/方块/工具提示/GUI 消息；新增键含 `item.neonchassis.orange_pi_4_pro`、`tooltip.neonchassis.{soc,cpu,igpu,igpu.builtin,lpddr,integrated_board}`、`gui.neonchassis.working`、`message.neonchassis.{bay_full,ram_full,not_installable}`。部分画面常量文本（3D BUILD PREVIEW、已装 n/8、SoC 前缀）直接写在 Java。
+- `assets/.../blockstates`、`models/block`、`textures/block`：23 个放置方块、32,856 元素、256×256 调色板贴图；**本轮没有改动这些模型**，修复在方块属性 `.nonOpaque()`。UV/贴图透明不是蓝洞原因，不要误删调色板透明区。
+- `models/item`/`textures/item`：51 个 3D 手持模型 + 配套图标（23 方块物品图标+51 硬件图标=74 个 128×128 图标）与 `os_modifier` 小图。GUI `textures/gui/assembly.png` 420×240 背景保留原样；3D 预览代码位置修复。
+- `data/neonchassis`：方块战利品表与 `appliances` tag；`ASSET_CREDITS.txt` 与 `licenses/` 随 JAR 分发不可删。
+
+## 7. 工具、构建与验证
+
+| 工具 | 作用/注意 |
+| --- | --- |
+| `tools/build_mod.py` | **1.6.0 新增** 一键离线构建：读 gradle.properties 版本，javac --release17（15 java）→ `build/classes/java/main-<version>` → 命名 JAR → TinyRemapper(named→intermediary，yarn-mappings.tiny，--ignoreConflicts) → `package_jar.py`。需要 JAVA_HOME/JDK21、`.build-libs/{minecraft-named,annotations,remapped,tiny-remapper,mapping-io,yarn-mappings}` 以及本地 `compile-libs/`、`remapper/`（被 Git 忽略） |
+| `tools/package_jar.py` | 基线 `build/libs/neonchassis-1.0.1.jar` 提供清单/旧基础资源，使用 `build/classes/neonchassis-<VERSION>-intermediary.jar` 全部 class、当前 `src/main/resources` 与 LICENSE；读 `mod_version` 自动定位输出 `dist/neonchassis-1.20.1-<VERSION>.jar`；断言嵌入版本、资源哈希与 class 集一致（不再硬编码 class 数 24） |
+| `tools/verify_npu.py` | 更新为 1.6 断言：43 PartItem/8 cases、15 CPU 的 IGPU 标记、11 GPU 与功耗表、无 iGPU 分支存在源码；Orange Pi 元数据/翻译/资源、共享 inspect、9 槽 BE NBT、动作协议、ScreenHandler 防 vanilla 点击、预览 -150 补偿；成品 JAR 27 class 且无 named Text/ItemStack/Registry 引用、版本嵌入。改数据/协议/实现后同步维护 |
+| `tools/validate_assets.py` | 23 方块模型尺寸/边界/UV、贴图/图标、3D 手持模型与 GUI 尺寸；PARTS 现包含 orange_pi_4_pro（总计 51 个 3D 手持物品模型、74 个 128×128 图标）。改模型/新物品必须更新此集合 |
+| `tools/generate_orange_pi_assets.py` | 1.6 新增；生成 Orange Pi 原创图标+3D 模型三个输出，需要 Pillow/numpy；可重复，不改旧资产 |
+| `tools/build_assets.py` + `minecraft_models.py` 等 | 由授权第三方源模型烘焙原家具/硬件体素资源；研究目录现位于 `others/research/model-research`，`RESEARCH` 路径已更新；需要 numpy/Pillow/trimesh。不要未经备份盲覆盖资产 |
+| `tools/runtime_smoke_test.py`、`extract_compile_deps.py` | 仍含旧机路径 `C:\Users\19901\...`，本轮未修复/未运行；需要本机游戏/隔离运行时适配。实际 1.6 的客户端/自检是在 `.work` 临时运行时环境验证，脚本不随发布 |
+| `tools/vendor/trimesh` 等 | 第三方 Python 资源生成库，许可证保留；`.pyc` 缓存已归档清理 |
+
+构建/验证命令示例：
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Amazon Corretto\jdk21.0.13_0'
+python tools\build_mod.py       # 编译、重映射、打包；会更新 build 和 dist 当前版本 JAR
+python tools\validate_assets.py # 资源校验
+python tools\verify_npu.py      # 源码/成品 JAR 断言
+```
+
+1.6 最终验证记录：validate exit0（23 方块模型、74 图标、51 个手持 3D 模型）；verify exit0（`NEONCHASSIS_VERIFY_OK`）；Fabric 自检 54/54（详见 `validation/1.6.0-Ultra/selftest.txt`）；隔离客户端实际启动/放置/交互/保存重启（边界见 CHANGELOG）。`.work/` 是临时下载的测试运行时，不属于源码；需要时重搭，主验证输出已复制到 `docs/validation/1.6.0-Ultra/`。
+
+## 8. 历史问题与已知限制（来自文档/测试）
+
+- **1.4.0 创造栏重复条目崩溃**：旧 `others/diagnostics` 日志是 1.4.0，1.4.1 已拆独立 `neonchassis:cases` 标签并验证；当前保留该拆分。旧日志不能直接作为 1.6 复现证据。
+- **1.5.0 单条内存无反应**：旧版 RAM2 的 -1 被统一拒绝、失败文本只在被 GUI 遮挡的行动栏；1.5 已引入可选 RAM2、S2C结果、awaiting、失败红字等。1.6 保留并改成真实槽位，不会退回旧索引模型。
+- **文档明示尚未实现**：放置后的机箱内部没有按已装部件逐件动态渲染；显卡扇叶无旋转动画；PC 与显示器的完整自动导线/网络未实现（`WireLinker` 仅铺红石外观）；家具仍是单格碰撞。
+- **1.6 验证边界**：最终 JAR 预览位置修复通过代码/静态/编译核对，但修复后 GUI 没重新截图（测试窗口最后被最小化）；EJECT/CLEAR 鼠标路径未逐项实机点测（核心逻辑自检覆盖，安装已实机）；未测多人并发同台、大型整合包/光影兼容；Orange Pi `watts=0` 是缺少功耗规格时的显式设计选择，不代表实际零功耗。真实发布前可请用户在自己的备份存档/整合包中复核预览与完整流程。
+- 历史 CHANGELOG 中引用的 `model-research/`、`build/runtime-*` 等是整理前旧路径，实际文件在 `others/` 或 `build/` 已被忽略的本地缓存中；历史文档不改写。
+
+## 9. 按症状找入口
+
+| 症状/需求 | 先看 | 同时核对 |
 | --- | --- | --- |
-| `tools/verify_npu.py` | 无第三方依赖的静态/成品检查 | 读当前 `src` 源码文本、`lang`、`dist/neonchassis-1.20.1-1.5.0-Ultra.jar`；断言注册数量、CPU/GPU 数值表、NPU 默认、RAM2 可选分支、网络回执、3D 预览、源码字符串、24 个 class 且无命名 `Text` 引用等。**大量是字符串/数值精确断言**：改实现/改名/升版要同步更新期望与 JAR 路径，否则它失败不一定是新 Bug |
-| `tools/validate_assets.py` | 资源结构与尺寸校验 | 需要 Pillow；校验 23 个方块模型 element 全在 `[0,16]`、方块/物品贴图尺寸 RGBA、3D 手持模型、73 个 128×128 图标、GUI 背景等；改模型/贴图后先跑它 |
-| `tools/package_jar.py` | 用已编译类和当前资源重建成品 | 依赖 `build/libs/neonchassis-1.0.1.jar` 作基线、`build/classes/neonchassis-1.5.0-Ultra-intermediary.jar` 的 class、`src/main/resources` 与 `LICENSE`；硬编码 `VERSION`/输出到 `dist/neonchassis-1.20.1-1.5.0-Ultra.jar`，会删除同名旧输出并断言资源/类哈希；**升版时先改脚本再打包**。它不做 javac/TinyRemapper，不能把旧 class 当新源码产物 |
-| `tools/runtime_smoke_test.py` | 启动隔离客户端并抓日志的冒烟脚本 | `--prepare-only` 会重建/清空 `runtime-test`、复制当前成品与 Fabric API，再启动游戏；依赖本机 Minecraft profiles/libraries。**硬编码 `C:\Users\19901\AppData\Roaming\.minecraft` 等旧机器路径，本机不存在，需先适配**；不是本次已运行的检查 |
-| `tools/build_assets.py` + `mesh_render.py`、`minecraft_models.py`、`voxelize.py`、`preview_voxel.py`、`recolors.py` 等 | 由授权源模型重新烘焙家具/硬件体素模型、图标与预览 | 需 numpy/Pillow/trimesh 等；`tools/vendor` 留有 trimesh 源码，研究素材现在位于 `others/research/model-research`（路径已更新）。会写 `src/main/resources/assets/neonchassis` 和 `build/asset-previews`，不要在未备份/未验证时盲跑覆盖现有资产 |
-| `tools/grab3d_download.py`、`grab3d_meta.py`、`fetch_url.py`、`extract_compile_deps.py`、`RegistryProbe.java` 等 | 素材下载/元数据、旧依赖提取、探针等辅助脚本 | `grab3d_*` 的研究目录已指向归档；`extract_compile_deps.py` 仍硬编码旧机 `.minecraft/mods/neonchassis-1.20.1.jar.disabled` 路径。它们不是日常修 Bug 必需 |
+| 放置家具/机箱后地面变透明/蓝洞 | `NeonBlocks.decor()` 的 `.nonOpaque()` 是否被改回；`AbstractBlock.Settings` | `validate_assets.py` 只检查几何边界，不检测遮挡剔除；实机放置截图 |
+| 3D 预览飞出框/挡住右侧详情 | `AssemblyScreen.drawBuildPreview` 的 translate/rotation/scale 顺序与 `-150Z` 补偿；`DrawContext.drawItem` 内部平移 | 不要随意删 `-150`；`verify_npu.py` 有断言 |
+| 半成品退出消失/重开为空 | `AssemblyBenchBlock.onUse`、`AssemblyBenchBlockEntity.read/writeNbt`、服务器槽同步 `AssemblyScreenHandler.addSlot`、`NeonChassis.handleAction` | 打开是否成功移入 CASE；服务端当前菜单/距离检查；`onStateReplaced` 掉落；NBT `Items` 是否保存 |
+| 背包点物品没放入/放错槽/重复扣物品 | `AssemblyScreen.mouseClicked` 目标槽推导与 `sendAction`；`AssemblyLogic.acceptsBay/install`；`awaiting` | RAM1/RAM2空槽规则、已有配件/localized 提示、背包索引0..35、服务器 `sendContentUpdates` |
+| 点击槽位无法取回/CLEAR 没返还/物品掉地 | `AssemblyScreen.mouseClicked` 行命中、`ACTION_EJECT/CLEAR`；`AssemblyLogic.eject/clear/giveOrDrop` | `awaiting` 是否卡住、背包空位与掉落位置、`canUse` |
+| 合法配置被拒/非法通过/功耗 NPU 错误 | `AssemblyLogic.inspect` 与服务端 `assemble`；`PartItem.Features`、`NeonRegistries` 数据 | 客户端遥测也走 inspect；`verify_npu.py` 数值表；自检边界 90% |
+| Orange Pi 不认/可装独立 CPU/无 NPU/无 LPDDR | `NeonRegistries.ORANGE_PI_4_PRO`、`PartItem.Features`、工具提示/NBT `assembled` | 旧 NBT 是否缺 cpu；配方/资源 id；`PcCaseItem.hasBuild` |
+| 机箱放置/破坏后配置丢失 | `PcCaseBlock` 的 onPlaced/onStateReplaced/getPickStack、`PcCaseBlockEntity`、`PcCaseItem` | NBT 根层 vs build 子层；`assembled`/旧 cpu 兼容；铁砧重命名 |
+| 创造栏崩溃/翻译键显示原文 | `NeonChassis.onInitialize` 两个标签、`NeonRegistries.CASES/PARTS`、语言 JSON | 物品 `getTranslationKey`（含 pc_case）；旧 1.4.0 日志版本 |
+| 模型/贴图/图标/3D 手持显示异常 | `tools/validate_assets.py`、新物品生成脚本、`ASSET_SOURCES`/`licenses` | 先备份成品 JAR；不要改调色板透明区域误当垃圾 |
+| 构建失败/重映射找不到类 | `tools/build_mod.py` 的 classpath、`.build-libs/compile-libs`/`remapper`、`gradle.properties` | package_jar class 数与版本动态读数；`build/libs/neonchassis-1.0.1.jar` 基线；不要运行会覆盖 dist 的旧日志命令 |
 
-### 5.3 重打包前的注意点
+## 10. 建议修改流程
 
-- 运行 `tools/package_jar.py` 会重写 `dist` 里的当前成品，哈希/时间戳可能变化；已验证发布的 SHA-256 是 `c35c5d7c...`。修改后要重新验证、更新新版本记录（不要改旧 CHANGELOG），并确认 `verify_npu.py` 的 JAR 路径/版本常量仍匹配。
-- 本次整理为了不污染验证结果，**没有执行重打包，也没有启动游戏**；只重新运行了 `validate_assets.py` 与 `verify_npu.py`，两者 exit 0。
-- `.build-libs/` 体积较大，是离线编译/重映射的关键输入，仅在确定重建依赖链后才可以处置。
-
-## 6. 已知历史问题与明确限制（来自现有文档/源码）
-
-- **1.4.0 创造栏崩溃**：旧崩溃日志显示 `Accidentally adding the same item stack twice ... Creative Mode Tab: 霓虹机箱`，原因是共享 `pc_case` 方块的通用 BlockItem 与命名机箱同时进主标签。`docs/CHANGELOG_1.4.1.md` 记录已把命名机箱拆进独立 `neonchassis:cases` 标签并验证 `main=66, cases=8`。`others/diagnostics` 的日志属于 1.4.0 历史，当前源码为 1.5.0-Ultra，不要直接把旧日志当作现行复现。
-- **1.5.0-Ultra 的修复**：`docs/CHANGELOG_1.5.0-Ultra.md` 记录单条内存时 `RAM2=-1` 被旧服务端统一拒绝、失败仅写动作栏被 GUI 挡住造成“点完成组装没反应”；当前代码已有可选 RAM2、`Result`、S2C 回执、`awaiting` 防重入、失败显示红字、3D 旋转机箱预览。若类似症状再次出现，先确认问题是否走不同路径（如 `currentScreenHandler` 不匹配、成功回执时界面已切换、其它校验失败），不要只复述旧根因。
-- **文档明示尚未实现的项**（不是本次回归，也未被 1.5.0 冒称为完成）：放置后的机箱内部没有按实际已装部件逐件动态渲染；显卡扇叶没有机械旋转动画；组装电脑与相邻显示器之间的“自动导线/网络系统”没有真正实现（`WireLinker` 仅铺红石的外观性逻辑，不能等同于线缆系统）；家具仍统一为单格碰撞。
-- **验证边界**：历史发布记录称做过真实客户端启动、创造栏枚举与静态/字节码检查，但 GUI 没有真人逐项鼠标点按的自动化结果。修复 UI/交互 Bug 后仍应在备份的测试存档里手工验证。
-- 当前本次整理未做新的游戏内复现或运行时测试；不要将旧日志、静态脚本或文档声明当成新的游戏内验证。
-
-## 7. 按症状找入口
-
-| 你遇到的问题 | 先看哪里 | 同时核对 |
-| --- | --- | --- |
-| 启动/进入创造标签崩溃、注册 ID 错误 | `NeonChassis.java`（两个标签和网络接收）、`NeonRegistries.java`、`fabric.mod.json`、`lang` | 崩溃日志顶部版本/堆栈；`assets/neonchassis/lang` 键；`verify_npu.py` 对注册/标签的断言 |
-| “完成组装”没反应、按钮一直灰、失败原因不显示、成功不关界面 | `client/AssemblyScreen.java` 的 `send/mouseClicked/receiveAssemblyResult`、`NeonChassis.java` 接收器、`client/NeonClient.java` 回执注册 | `AssemblyLogic.assemble` 返回哪条失败原因；`AssemblyScreenHandler.getCaseSlot` 与 `currentScreenHandler`；`awaiting` 是否有回执复位 |
-| 合法配置被拒绝/非法配置通过；功耗、电源余量、接口、NPU 错误 | `AssemblyLogic.java`（服务端真相）；数据在 `NeonRegistries.java` 的 `part(...)` | `client/AssemblyScreen.java` 的 `drawForeground` 遥测副本；`PartItem`、`PcCaseItem` tooltip；`verify_npu.py` 数值表 |
-| 选中的物品/槽位错位、内存双槽、36 格背包点击热区、焦点/清空 | `client/AssemblyScreen.java`（`PartType.values()` 顺序、`selected`、`inventoryIndex`/`inventoryScreenY`/`hoveredInventorySlot`、`mouseClicked`）；`PartType.java` | `AssemblyLogic` 对背包槽实际内容的复核；`AssemblyScreenHandler` 的 `caseSlot`；GUI 缩放/坐标 |
-| 放置/破坏/中键取回机箱丢配置、铁砧改名后配置变化、旧存档读取 | `PcCaseItem.java`、`NeonBlocks.java` 的 `PcCaseBlock`、`PcCaseBlockEntity.java` | 物品 NBT 根层 vs 方块 `{build:...}`；`NeonRegistries.createCaseStack` 对未知 case 的通用回退；`case` 字段与 `cpu` 是否组装 |
-| 家具模型悬空/越界/地板撕裂、电竞桌多块或拆错相邻桌 | `NeonBlocks.GamingDeskBlock`（历史 `PART` 兼容）、`NeonRegistries` 的方块注册；模型在 `src/main/resources/assets/neonchassis/models/block/` | `tools/validate_assets.py` 的 `[0,16]` 边界、`build_assets.py` 烘焙参数；`docs/CHANGELOG_1.4.1.md` 历史修复 |
-| 显示器 OS 切换、自动铺线异常 | `NeonBlocks.MonitorBlock`、`OsModifierItem`、`WireLinker.java` 与 `NeonRegistries` 的 `onPlaced` 调用 | `NeonBlocks.Os` 状态属性、redstone 放置条件、`appliances` tag；文档明示自动线缆系统未真正实现 |
-| 资源/贴图/3D 手持显示、创造栏条数、发布包缺文件 | `src/main/resources/assets/neonchassis/`、`data/neonchassis/`、`tools/validate_assets.py`、`tools/package_jar.py`、`tools/verify_npu.py` | 文件名与物品注册 ID 一致；先保留已验证 JAR；`others/source-release` 可对照发布快照 |
-
-## 8. 建议的修复流程
-
-1. **留存当前基线**：根目录已初始化 Git 仓库并托管到私有仓库 `952313/Neon-Chassis-Ultra`（`main` 为整理后的初始提交）。修改前确认工作树干净，按问题创建修复分支；不要提交 `others/` 备份或盲目覆盖 `dist/` 已发布成品。
-2. **复现并记录版本**：明确用的是 `dist` 的 1.5.0-Ultra 还是自行构建，留存崩溃/日志版本号；必要时在备份存档和隔离目录测试，不直接污染正式存档。
-3. **选择入口**：服务端规则/数据改动从 `AssemblyLogic`/`NeonRegistries` 开始；UI 从 `AssemblyScreen`；放置持久化从物品/方块实体；模型从资源或 `build_assets.py`。
-4. **改完先静态校验**：`python tools/validate_assets.py`、`python tools/verify_npu.py`；如改的是校验器预期，确认是有意变更而不是为了“让测试变绿”。
-5. **重新编译/重映射并重打包**：当前缺一键编译入口（这是下一步需要补的工程基础工作），不能只改 `.java` 就认为 `build/classes` JAR 已更新；`package_jar.py` 只打包已有 class。升版时更新脚本版本常量、成品名、文档与校验器，再运行打包。
-6. **游戏内实测**：适配 `runtime_smoke_test.py` 的本机路径或手工启动隔离客户端；对组装台做真实点击、单/双内存、成功/失败回执、退出重进后的放置机箱 NBT 验证。
+1. 确认 Git 工作树状态，基于当前 `main`/已提交的 1.6.0 基线建修复分支。不要提交 `others/`、`.build-libs/`、`.work/`、`build/`（都被忽略）；`dist/` 当前 JAR 属受控交付物。
+2. 规则改动先改 `AssemblyLogic.inspect`/`PartItem.Features`/`NeonRegistries` 单一数据源；UI 从 inspect 读数，不要再复制计算。协议/槽位 enum 顺序变更要同步两端与 NBT 兼容处理。
+3. 完成后 `python tools/build_mod.py` → `validate_assets.py` → `verify_npu.py`；改动大时跑真实客户端或临时 Fabric 自检。自检临时模组用命名主模组 JAR 作重映射 classpath，避免模组 override 方法名（映射后的 `method_*`）漏改。
+4. 升版本需更新 `gradle.properties`、更新或新增测试/期望、写新 CHANGELOG、重打包并保留旧 dist 发行件；不要改写旧 CHANGELOG 或重写已发布标签。更新 README/验证证据后提交并推送，部署给玩家前在备份存档实测。

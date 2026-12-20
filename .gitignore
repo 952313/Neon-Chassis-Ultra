@@ -1,6 +1,7 @@
 # Local backups, research downloads, diagnostics and runtime evidence.
 # These stay in the working copy only and are never published to GitHub.
 /others/
+/.work/
 
 # Large third-party build toolchain and generated build outputs.
 # Keep the verified release artifact in dist/, but not compile caches.

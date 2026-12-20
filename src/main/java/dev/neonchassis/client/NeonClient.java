@@ -14,8 +14,9 @@ public class NeonClient implements ClientModInitializer {
         HandledScreens.register(NeonRegistries.ASSEMBLY, AssemblyScreen::new);
         ClientPlayNetworking.registerGlobalReceiver(dev.neonchassis.NeonChassis.ASSEMBLY_RESULT, (client, handler, buf, responseSender) -> {
             boolean success = buf.readBoolean();
+            boolean close = buf.readBoolean();
             String message = buf.readString(32767);
-            client.execute(() -> AssemblyScreen.receiveAssemblyResult(client, success, message));
+            client.execute(() -> AssemblyScreen.receiveAssemblyResult(client, success, close, message));
         });
         if (Boolean.getBoolean("neonchassis.verifyCreative")) {
             ClientTickEvents.END_CLIENT_TICK.register(client -> {

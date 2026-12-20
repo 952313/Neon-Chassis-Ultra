@@ -20,7 +20,7 @@ BLOCKS = {
 }
 PARTS = {
     "rog_hyperion", "rog_helios", "rog_mesh", "rog_z890", "rog_x870e", "msi_z890",
-    "msi_b650", "msi_z790", "amd_9950x", "amd_9800x3d", "intel_285k", "intel_14900k",
+    "msi_b650", "msi_z790", "orange_pi_4_pro", "amd_9950x", "amd_9800x3d", "intel_285k", "intel_14900k",
     "nvidia_5090", "nvidia_4080s", "amd_7900xtx", "ddr5_6000", "ddr5_7200", "ddr5_5600",
     "rog_ryujin", "rog_lc280", "rog_fans", "rog_thor1200", "rog_strix850", "msi_ai1300",
     "nvme_4t", "nvme_2t",
