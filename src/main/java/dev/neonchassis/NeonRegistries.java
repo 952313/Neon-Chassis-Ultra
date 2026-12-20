@@ -38,7 +38,13 @@ public final class NeonRegistries {
             "Allwinner A733",
             "2 × Cortex-A76 + 6 × Cortex-A55",
             "Imagination BXM-4-64",
-            true);
+            true,
+            BoardSlots.ORANGE_PI_4_PRO);
+    private static final PartItem.Features BOARD_ROG_Z890 = PartItem.Features.board(BoardSlots.ROG_MAXIMUS_Z890_HERO);
+    private static final PartItem.Features BOARD_ROG_X870E = PartItem.Features.board(BoardSlots.ROG_CROSSHAIR_X870E_HERO);
+    private static final PartItem.Features BOARD_MSI_Z890 = PartItem.Features.board(BoardSlots.MSI_MEG_Z890_ACE);
+    private static final PartItem.Features BOARD_MSI_B650 = PartItem.Features.board(BoardSlots.MSI_MAG_B650_TOMAHAWK_WIFI);
+    private static final PartItem.Features BOARD_MSI_Z790 = PartItem.Features.board(BoardSlots.MSI_MPG_Z790_CARBON_WIFI);
 
     private NeonRegistries() {}
 
@@ -110,11 +116,12 @@ public final class NeonRegistries {
         decor("mouse", MapColor.BLACK, true);
         decor("headset", MapColor.PURPLE, true);
 
-        part("rog_z890", PartType.BOARD, "LGA1851", 35, 0);
-        part("rog_x870e", PartType.BOARD, "AM5", 32, 0);
-        part("msi_z890", PartType.BOARD, "LGA1851", 30, 0);
-        part("msi_b650", PartType.BOARD, "AM5", 22, 0);
-        part("msi_z790", PartType.BOARD, "LGA1700", 28, 0);
+        // Slot availability is explicit per mainboard (researched official specs: docs/BOARD_SLOTS.md).
+        part("rog_z890", PartType.BOARD, "LGA1851", 35, 0, 0, BOARD_ROG_Z890);
+        part("rog_x870e", PartType.BOARD, "AM5", 32, 0, 0, BOARD_ROG_X870E);
+        part("msi_z890", PartType.BOARD, "LGA1851", 30, 0, 0, BOARD_MSI_Z890);
+        part("msi_b650", PartType.BOARD, "AM5", 22, 0, 0, BOARD_MSI_B650);
+        part("msi_z790", PartType.BOARD, "LGA1700", 28, 0, 0, BOARD_MSI_Z790);
         // The single-board computer uses the BOARD bay, but its SoC already integrates
         // the CPU, iGPU and LPDDR5, so those desktop parts become optional (or CPU nil).
         part("orange_pi_4_pro", PartType.BOARD, null, 0, 0, 3, ORANGE_PI_4_PRO);
@@ -159,6 +166,17 @@ public final class NeonRegistries {
         part("msi_ai1300", PartType.PSU, null, 0, 1300);
         part("nvme_4t", PartType.STORAGE, null, 8, 0);
         part("nvme_2t", PartType.STORAGE, null, 6, 0);
+        // Removable TF/microSD line on the TF bay. Capacities are item metadata;
+        // placement is gated by each mainboard's BoardSlots (currently Orange Pi only).
+        tf(8);
+        tf(16);
+        tf(32);
+        tf(64);
+        tf(128);
+        tf(256);
+        tf(512);
+        tf(1024);
+        tf(2048);
 
         OS_MODIFIER = Registry.register(Registries.ITEM, id("os_modifier"), new OsModifierItem(new Item.Settings().maxCount(1)));
         ASSEMBLY = Registry.register(Registries.SCREEN_HANDLER, id("assembly"),
@@ -206,5 +224,11 @@ public final class NeonRegistries {
         PartItem item = new PartItem(new Item.Settings().maxCount(16), type, socket, watts, supply, npu, features);
         Registry.register(Registries.ITEM, id(name), item);
         PARTS.put(name, item);
+    }
+
+    private static void tf(int capacityGb) {
+        TfCardItem item = new TfCardItem(new Item.Settings().maxCount(16), capacityGb);
+        Registry.register(Registries.ITEM, id("tf_" + capacityGb + "g"), item);
+        PARTS.put("tf_" + capacityGb + "g", item);
     }
 }

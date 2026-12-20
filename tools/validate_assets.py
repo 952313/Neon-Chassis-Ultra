@@ -30,6 +30,11 @@ PARTS = {
     "nvidia_5080", "nvidia_5070_ti", "nvidia_5070", "nvidia_5060_ti_16g",
     "nvidia_5060_ti_8g", "nvidia_5060", "nvidia_5050", "nvidia_rtx_pro_6000",
     "corsair_4000d", "lian_li_o11d", "fractal_north", "nzxt_h5_flow", "cooler_master_nr200p",
+    "tf_8g", "tf_16g", "tf_32g", "tf_64g", "tf_128g", "tf_256g", "tf_512g", "tf_1024g", "tf_2048g",
+}
+NAMED_CASES = {
+    "rog_hyperion", "rog_helios", "rog_mesh", "corsair_4000d",
+    "lian_li_o11d", "fractal_north", "nzxt_h5_flow", "cooler_master_nr200p",
 }
 FACES = {"down", "up", "north", "south", "west", "east"}
 
@@ -129,14 +134,26 @@ def main() -> None:
         elements = model["elements"]
         assert elements
         count = 0
+        model_lo = [float("inf")] * 3
+        model_hi = [float("-inf")] * 3
         for element in elements:
-            for low, high in zip(element["from"], element["to"]):
+            for axis, (low, high) in enumerate(zip(element["from"], element["to"])):
                 assert -16.0 <= low < high <= 32.0
+                model_lo[axis] = min(model_lo[axis], low)
+                model_hi[axis] = max(model_hi[axis], high)
             for face in element["faces"].values():
                 uv = face["uv"]
                 assert face["texture"] == "#all" and len(uv) == 4
                 assert 0.0 <= uv[0] < uv[2] <= 16.0 and 0.0 <= uv[1] < uv[3] <= 16.0
                 count += 1
+        if name not in NAMED_CASES:
+            # 1.6.1: every non-case hardware model is uniformly normalized by
+            # tools/normalize_item_models.py to fill the 16-unit icon volume.
+            spans = [model_hi[i] - model_lo[i] for i in range(3)]
+            centres = [(model_hi[i] + model_lo[i]) / 2 for i in range(3)]
+            assert abs(max(spans) - 16.0) <= 0.02, f"{name}: not normalized, spans {spans}"
+            assert all(abs(c - 8.0) <= 0.02 for c in centres), f"{name}: not centered, centres {centres}"
+            assert all(-0.02 <= lo and hi <= 16.02 for lo, hi in zip(model_lo, model_hi)), f"{name}: outside normalized cube {model_lo}..{model_hi}"
         max_item3d_faces = max(max_item3d_faces, count)
         item3d_count += 1
     assert max_item3d_faces < 2000, f"unexpectedly heavy 3D item model: {max_item3d_faces} faces"

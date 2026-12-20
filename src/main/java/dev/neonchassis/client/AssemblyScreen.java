@@ -7,6 +7,7 @@ import dev.neonchassis.NeonRegistries;
 import dev.neonchassis.PartItem;
 import dev.neonchassis.PartType;
 import dev.neonchassis.PcCaseItem;
+import dev.neonchassis.TfCardItem;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.client.MinecraftClient;
@@ -34,8 +35,8 @@ public class AssemblyScreen extends HandledScreen<AssemblyScreenHandler> {
     private static final int PANEL_H = 240;
     private static final Identifier TEXTURE = new Identifier(NeonRegistries.ID, "textures/gui/assembly.png");
     private static final int LEFT_X = 11;
-    private static final int ROW_Y = 31;
-    private static final int ROW_STEP = 12;
+    private static final int ROW_Y = 29;
+    private static final int ROW_STEP = 11;
     private static final int INV_X = 12;
     private static final int INV_Y = 151;
     private static final int SLOT_STEP = 17;
@@ -173,7 +174,8 @@ public class AssemblyScreen extends HandledScreen<AssemblyScreenHandler> {
                 installed++;
             }
         }
-        context.drawText(this.textRenderer, "已装 " + installed + "/8  ·  3D", 195, 132, 0xFF7FAFC2, false);
+        int bayCount = PartType.values().length - 1;
+        context.drawText(this.textRenderer, "已装 " + installed + "/" + bayCount + "  ·  3D", 195, 132, 0xFF7FAFC2, false);
     }
 
     @Override
@@ -195,10 +197,11 @@ public class AssemblyScreen extends HandledScreen<AssemblyScreenHandler> {
 
         // Header.
         context.drawText(this.textRenderer, this.title.getString() + "  //  NEON ASSEMBLY", 14, 7, 0xFFFF7A3D, false);
-        context.drawText(this.textRenderer, "BUILD CONSOLE 1.6", 339, 8, 0xFF52C7D8, false);
+        String consoleVersion = "BUILD CONSOLE 1.6.1";
+        context.drawText(this.textRenderer, consoleVersion, 413 - this.textRenderer.getWidth(consoleVersion), 7, 0xFF52C7D8, false);
         if (!this.statusMessage.isEmpty()) {
             int statusColor = this.awaiting ? 0xFFFFD166 : this.statusSuccess ? 0xFF61E6A4 : 0xFFFF6666;
-            context.drawText(this.textRenderer, this.textRenderer.trimToWidth(this.statusMessage, 214), 192, 21, statusColor, false);
+            context.drawText(this.textRenderer, this.textRenderer.trimToWidth(this.statusMessage, 214), 192, 19, statusColor, false);
         }
 
         // Left: the nine persistent bench bays. A filled bay shows the actual stored item.
@@ -265,6 +268,10 @@ public class AssemblyScreen extends HandledScreen<AssemblyScreenHandler> {
                 }
                 if (part.cpuDescription != null) {
                     this.drawDetail(context, "CPU  " + part.cpuDescription, line, 0xFF9BB8CA);
+                    line += 11;
+                }
+                if (part instanceof TfCardItem tf) {
+                    this.drawDetail(context, Text.translatable("tooltip.neonchassis.tf_capacity", tf.capacityGb).getString(), line, 0xFFFFD166);
                     line += 11;
                 }
                 if (part.socket != null) {

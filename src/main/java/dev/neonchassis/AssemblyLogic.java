@@ -1,5 +1,7 @@
 package dev.neonchassis;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.inventory.Inventory;
@@ -25,7 +27,7 @@ public final class AssemblyLogic {
     public record Result(boolean success, Text message) {}
 
     /**
-     * Result of evaluating the nine bench bays. {@code draw} already includes the
+     * Result of evaluating the ten bench bays. {@code draw} already includes the
      * 40 W system baseline; optional parts that are absent simply add nothing.
      */
     public record Inspection(
@@ -107,10 +109,10 @@ public final class AssemblyLogic {
         PartItem cpu = parts[PartType.CPU.ordinal()];
         PartItem cooler = parts[PartType.COOLER.ordinal()];
         PartItem gpu = parts[PartType.GPU.ordinal()];
-        PartItem storage = parts[PartType.STORAGE.ordinal()];
         PartItem psu = parts[PartType.PSU.ordinal()];
         boolean hasRam = parts[PartType.RAM.ordinal()] != null || parts[PartType.RAM2.ordinal()] != null;
         boolean hasGpu = gpu != null;
+        boolean hasStorage = parts[PartType.STORAGE.ordinal()] != null || parts[PartType.TF.ordinal()] != null;
 
         int draw = BASE_DRAW;
         int supply = psu == null ? 0 : psu.supply;
@@ -132,9 +134,19 @@ public final class AssemblyLogic {
         if (board == null) {
             return notReady("缺少主板：请安装主板或单板机", draw, supply, npu, null, cpu, hasRam, hasGpu);
         }
+        if (board.boardSlots == null) {
+            return notReady("主板缺少插槽配置", draw, supply, npu, board, cpu, hasRam, hasGpu);
+        }
+        // Physical slot availability comes from the installed mainboard profile.
+        // This also rejects stale/edited bench NBT that bypassed install().
+        for (int i = 0; i < types.length; i++) {
+            if (parts[i] != null && types[i] != PartType.BOARD && !board.boardSlots.supports(types[i])) {
+                return notReady(denialMessage(board, types[i]), draw, supply, npu, board, cpu, hasRam, hasGpu);
+            }
+        }
         if (board.hasIntegratedCpu) {
             if (cpu != null) {
-                return notReady("主板已集成 CPU，请先取回独立 CPU", draw, supply, npu, board, cpu, hasRam, hasGpu);
+                return notReady(denialMessage(board, PartType.CPU), draw, supply, npu, board, cpu, hasRam, hasGpu);
             }
         } else {
             if (cpu == null) {
@@ -155,8 +167,11 @@ public final class AssemblyLogic {
         if (!hasGpu && !hasIgpu) {
             return notReady("缺少显卡：请安装独立显卡，或使用带 iGPU 的处理器/主板", draw, supply, npu, board, cpu, hasRam, hasGpu);
         }
-        if (storage == null) {
-            return notReady("缺少存储：请安装存储设备", draw, supply, npu, board, cpu, hasRam, hasGpu);
+        if (!hasStorage) {
+            String message = board.boardSlots.supports(PartType.TF)
+                    ? "缺少存储：请安装 NVMe 固态硬盘或 TF 卡"
+                    : "缺少存储：请安装 NVMe 固态硬盘";
+            return notReady(message, draw, supply, npu, board, cpu, hasRam, hasGpu);
         }
         if (psu == null || supply <= 0) {
             return notReady("缺少电源：请安装电源", draw, supply, npu, board, cpu, hasRam, hasGpu);
@@ -260,17 +275,30 @@ public final class AssemblyLogic {
         if (!bays.getStack(bay).isEmpty()) {
             return new Result(false, Text.literal("该槽位已有配件，请先点击取回"));
         }
-        if (bay == PartType.CPU.ordinal()) {
-            ItemStack boardStack = bays.getStack(PartType.BOARD.ordinal());
-            if (boardStack.getItem() instanceof PartItem board && board.hasIntegratedCpu) {
-                return new Result(false, Text.literal("主板已集成 CPU，无需另装独立处理器"));
+        if (bay == PartType.BOARD.ordinal()) {
+            if (!(source.getItem() instanceof PartItem newBoard) || newBoard.boardSlots == null) {
+                return new Result(false, Text.literal("主板缺少插槽配置"));
             }
-        }
-        if (bay == PartType.BOARD.ordinal()
-                && !bays.getStack(PartType.CPU.ordinal()).isEmpty()
-                && source.getItem() instanceof PartItem newBoard
-                && newBoard.hasIntegratedCpu) {
-            return new Result(false, Text.literal("请先点击处理器槽取回独立 CPU"));
+            List<String> conflicts = new ArrayList<>();
+            for (int i = 0; i < types.length; i++) {
+                if (types[i] != PartType.BOARD && types[i] != PartType.CASE
+                        && !bays.getStack(i).isEmpty() && !newBoard.boardSlots.supports(types[i])) {
+                    conflicts.add(slotLabel(types[i]));
+                }
+            }
+            if (!conflicts.isEmpty()) {
+                return new Result(false, Text.literal("请先取回不兼容配件：" + String.join("/", conflicts)));
+            }
+        } else if (bay != PartType.CASE.ordinal()) {
+            ItemStack boardStack = bays.getStack(PartType.BOARD.ordinal());
+            if (!boardStack.isEmpty()) {
+                if (!(boardStack.getItem() instanceof PartItem board) || board.boardSlots == null) {
+                    return new Result(false, Text.literal("主板缺少插槽配置"));
+                }
+                if (!board.boardSlots.supports(types[bay])) {
+                    return new Result(false, Text.literal(denialMessage(board, types[bay])));
+                }
+            }
         }
 
         ItemStack placed = source.copyWithCount(1);
@@ -331,6 +359,31 @@ public final class AssemblyLogic {
             return true;
         }
         return false;
+    }
+
+    private static String denialMessage(PartItem board, PartType bay) {
+        if ((bay == PartType.RAM || bay == PartType.RAM2) && board.hasLpddr) {
+            return "该主板没有内存插槽，仅有板载 LPDDR5";
+        }
+        if (bay == PartType.CPU && board.hasIntegratedCpu) {
+            return "该主板 CPU 已集成，无需另装独立处理器";
+        }
+        return board.boardSlots != null ? board.boardSlots.denialFor(bay) : "该主板缺少插槽配置";
+    }
+
+    private static String slotLabel(PartType type) {
+        return switch (type) {
+            case CASE -> "机箱";
+            case BOARD -> "主板";
+            case CPU -> "处理器";
+            case COOLER -> "散热";
+            case RAM -> "内存 1";
+            case RAM2 -> "内存 2";
+            case GPU -> "显卡";
+            case STORAGE -> "NVMe 存储";
+            case PSU -> "电源";
+            case TF -> "TF 卡";
+        };
     }
 
     private static String registriesPath(Item item) {

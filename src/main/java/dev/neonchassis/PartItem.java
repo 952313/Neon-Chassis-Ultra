@@ -1,5 +1,6 @@
 package dev.neonchassis;
 
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.item.TooltipContext;
 import net.minecraft.item.Item;
@@ -23,6 +24,7 @@ public class PartItem extends Item {
     public final String socName;
     public final String cpuDescription;
     public final String igpuName;
+    @Nullable public final BoardSlots boardSlots;
 
     /**
      * Optional hardware capabilities. Compatibility decisions use these explicit flags:
@@ -35,16 +37,21 @@ public class PartItem extends Item {
             boolean hasIntegratedCpu,
             @Nullable String socName,
             @Nullable String cpuDescription,
-            @Nullable String igpuName) {
-        public static final Features NONE = new Features(false, false, false, null, null, null);
+            @Nullable String igpuName,
+            @Nullable BoardSlots boardSlots) {
+        public static final Features NONE = new Features(false, false, false, null, null, null, null);
 
         public static Features igpu() {
-            return new Features(true, false, false, null, null, null);
+            return new Features(true, false, false, null, null, null, null);
+        }
+
+        public static Features board(BoardSlots slots) {
+            return new Features(false, false, false, null, null, null, slots);
         }
 
         public static Features socBoard(
-                String socName, String cpuDescription, String igpuName, boolean hasLpddr) {
-            return new Features(true, hasLpddr, true, socName, cpuDescription, igpuName);
+                String socName, String cpuDescription, String igpuName, boolean hasLpddr, BoardSlots slots) {
+            return new Features(true, hasLpddr, true, socName, cpuDescription, igpuName, slots);
         }
     }
 
@@ -69,6 +76,7 @@ public class PartItem extends Item {
         this.socName = features.socName();
         this.cpuDescription = features.cpuDescription();
         this.igpuName = features.igpuName();
+        this.boardSlots = features.boardSlots();
     }
 
     @Override
@@ -97,6 +105,16 @@ public class PartItem extends Item {
         }
         if (hasIntegratedCpu) {
             tooltip.add(Text.translatable("tooltip.neonchassis.integrated_board").formatted(Formatting.DARK_AQUA));
+        }
+        if (boardSlots != null) {
+            List<String> available = new ArrayList<>();
+            for (PartType bay : PartType.values()) {
+                if (boardSlots.supports(bay)) {
+                    available.add(Text.translatable("gui.neonchassis.type." + bay.name().toLowerCase()).getString());
+                }
+            }
+            tooltip.add(Text.translatable("tooltip.neonchassis.board_slots", String.join(" / ", available))
+                    .formatted(Formatting.GRAY));
         }
     }
 }

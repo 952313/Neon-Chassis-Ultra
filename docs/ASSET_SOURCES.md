@@ -112,3 +112,7 @@ Orange Pi 4 Pro 的 128×128 图标、256×256 3D 手持模型调色板和方块
 - `src/main/resources/assets/neonchassis/models/item/orange_pi_4_pro.json`
 
 运行示例（需要 Pillow、numpy，以及 `tools/vendor` 中已有依赖）：`python tools/generate_orange_pi_assets.py`。脚本会覆盖上述三个生成文件；不会修改旧有第三方资产。Orange Pi、Allwinner A733 等名称仅用于硬件兼容性说明，模组与厂商无隶属关系。
+
+## 1.6.1 新增：TF / microSD 卡九容量原创美术（本项目 MIT）
+
+九种 TF 卡（8GB/16GB/32GB/64GB/128GB/256GB/512GB/1024GB/2048GB）的 128×128 透明图标、3D 手持体素模型 JSON 与 256×256 调色板贴图由 `tools/generate_tf_assets.py` 程序化生成：共用 microSD 外形、金属触点与防滑缺口，按容量配不同标签色与清晰的容量字样；全部为原创示意美术，不是任何存储品牌的产品图。输出位于 `src/main/resources/assets/neonchassis/textures/item/tf_*g.png`、`tf_*g_3d.png` 与 `models/item/tf_*g.json`。运行示例：`python tools/generate_tf_assets.py && python tools/normalize_item_models.py`（后者会把所有非命名机箱硬件统一到 16 单位显示尺寸）。

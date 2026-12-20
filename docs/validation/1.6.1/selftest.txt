@@ -1,0 +1,89 @@
+PASS registries: 52 PartItems (43 regular + 9 TF cards) and 8 named cases
+PASS rog_z890 desktop slots: CPU/RAM1/RAM2/GPU/NVME/PSU/COOLER; no TF
+PASS rog_z890 rejects TF
+PASS rog_z890 accepts DDR/GPU/CPU
+PASS rog_x870e desktop slots: CPU/RAM1/RAM2/GPU/NVME/PSU/COOLER; no TF
+PASS rog_x870e rejects TF
+PASS rog_x870e accepts DDR/GPU/CPU
+PASS msi_z890 desktop slots: CPU/RAM1/RAM2/GPU/NVME/PSU/COOLER; no TF
+PASS msi_z890 rejects TF
+PASS msi_z890 accepts DDR/GPU/CPU
+PASS msi_b650 desktop slots: CPU/RAM1/RAM2/GPU/NVME/PSU/COOLER; no TF
+PASS msi_b650 rejects TF
+PASS msi_b650 accepts DDR/GPU/CPU
+PASS msi_z790 desktop slots: CPU/RAM1/RAM2/GPU/NVME/PSU/COOLER; no TF
+PASS msi_z790 rejects TF
+PASS msi_z790 accepts DDR/GPU/CPU
+PASS Orange Pi 4 Pro available bays: COOLER/NVME/PSU/TF only
+PASS Orange Pi has no CPU/RAM/RAM2/GPU expansion slots
+PASS Orange Pi still supplies integrated CPU/iGPU/LPDDR5/3 TOPS
+PASS TF card item tf_8g: capacity metadata, TF bay type, 1W storage accessory
+PASS tf_8g fits TF bay
+PASS tf_8g does not go into NVMe bay
+PASS TF card item tf_16g: capacity metadata, TF bay type, 1W storage accessory
+PASS tf_16g fits TF bay
+PASS tf_16g does not go into NVMe bay
+PASS TF card item tf_32g: capacity metadata, TF bay type, 1W storage accessory
+PASS tf_32g fits TF bay
+PASS tf_32g does not go into NVMe bay
+PASS TF card item tf_64g: capacity metadata, TF bay type, 1W storage accessory
+PASS tf_64g fits TF bay
+PASS tf_64g does not go into NVMe bay
+PASS TF card item tf_128g: capacity metadata, TF bay type, 1W storage accessory
+PASS tf_128g fits TF bay
+PASS tf_128g does not go into NVMe bay
+PASS TF card item tf_256g: capacity metadata, TF bay type, 1W storage accessory
+PASS tf_256g fits TF bay
+PASS tf_256g does not go into NVMe bay
+PASS TF card item tf_512g: capacity metadata, TF bay type, 1W storage accessory
+PASS tf_512g fits TF bay
+PASS tf_512g does not go into NVMe bay
+PASS TF card item tf_1024g: capacity metadata, TF bay type, 1W storage accessory
+PASS tf_1024g fits TF bay
+PASS tf_1024g does not go into NVMe bay
+PASS TF card item tf_2048g: capacity metadata, TF bay type, 1W storage accessory
+PASS tf_2048g fits TF bay
+PASS tf_2048g does not go into NVMe bay
+PASS NVMe SSD does not go into TF bay
+PASS desktop base: iGPU build 218W, GPU optional
+PASS desktop accepts discrete GPU
+PASS desktop accepts RAM2 in second DIMM bay
+PASS desktop board rejects inserted TF card
+PASS desktop build valid again after removing TF
+PASS Orange Pi + TF 8GB as sole storage: ready, 49W, NPU 3
+PASS TF 8GB output NBT: tf path, no NVMe/CPU/GPU/RAM keys, assembled=1b
+PASS Orange Pi + TF 16GB as sole storage: ready, 49W, NPU 3
+PASS TF 16GB output NBT: tf path, no NVMe/CPU/GPU/RAM keys, assembled=1b
+PASS Orange Pi + TF 32GB as sole storage: ready, 49W, NPU 3
+PASS TF 32GB output NBT: tf path, no NVMe/CPU/GPU/RAM keys, assembled=1b
+PASS Orange Pi + TF 64GB as sole storage: ready, 49W, NPU 3
+PASS TF 64GB output NBT: tf path, no NVMe/CPU/GPU/RAM keys, assembled=1b
+PASS Orange Pi + TF 128GB as sole storage: ready, 49W, NPU 3
+PASS TF 128GB output NBT: tf path, no NVMe/CPU/GPU/RAM keys, assembled=1b
+PASS Orange Pi + TF 256GB as sole storage: ready, 49W, NPU 3
+PASS TF 256GB output NBT: tf path, no NVMe/CPU/GPU/RAM keys, assembled=1b
+PASS Orange Pi + TF 512GB as sole storage: ready, 49W, NPU 3
+PASS TF 512GB output NBT: tf path, no NVMe/CPU/GPU/RAM keys, assembled=1b
+PASS Orange Pi + TF 1024GB as sole storage: ready, 49W, NPU 3
+PASS TF 1024GB output NBT: tf path, no NVMe/CPU/GPU/RAM keys, assembled=1b
+PASS Orange Pi + TF 2048GB as sole storage: ready, 49W, NPU 3
+PASS TF 2048GB output NBT: tf path, no NVMe/CPU/GPU/RAM keys, assembled=1b
+PASS Orange Pi accepts NVMe + TF together (55W)
+PASS output stores both storage and tf keys
+PASS Orange Pi without NVMe and without TF still lacks storage
+PASS Orange Pi with NVMe only valid (54W)
+PASS Orange Pi rejects DDR RAM1 insertion: no DIMM slot, only LPDDR5
+PASS Orange Pi rejects DDR RAM2 insertion
+PASS Orange Pi rejects discrete GPU insertion
+PASS Orange Pi rejects separate CPU insertion
+PASS Orange Pi valid again after removing parts for absent slots
+PASS provisional TF without board still needs a board to assemble
+PASS 10-bay block entity reconstructs from persisted NBT with id
+PASS NBT round trip preserves CASE
+PASS NBT round trip preserves Orange Pi BOARD
+PASS NBT round trip preserves TF card capacity item at appended slot 9
+PASS NBT round trip preserves nested NBT inside a bay stack
+PASS NBT round trip leaves absent bays empty
+PASS ten bays and safe out-of-range reads
+PASS clear affects only the restored copy
+SELFTEST_OK passed=88

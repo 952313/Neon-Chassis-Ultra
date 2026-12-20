@@ -1,7 +1,8 @@
-"""Static + packaged-artifact checks for Neon Chassis Ultra 1.6.x.
+"""Static + packaged-artifact checks for Neon Chassis Ultra 1.6.1.
 
 The checks pin the hardware tables, optional-part rules, persistent bench wiring,
-network protocol, Orange Pi 4 Pro metadata, assets, and the final remapped JAR.
+network protocol, per-mainboard slot profiles, the TF card line, normalized
+hardware icons/models, and the final remapped JAR.
 """
 
 from __future__ import annotations
@@ -72,6 +73,16 @@ EXPECTED_BOARD = {
     "msi_z790": ("LGA1700", 28),
     "orange_pi_4_pro": (None, 0),
 }
+EXPECTED_BOARD_FEATURES = {
+    "rog_z890": "BOARD_ROG_Z890",
+    "rog_x870e": "BOARD_ROG_X870E",
+    "msi_z890": "BOARD_MSI_Z890",
+    "msi_b650": "BOARD_MSI_B650",
+    "msi_z790": "BOARD_MSI_Z790",
+    "orange_pi_4_pro": "ORANGE_PI_4_PRO",
+}
+EXPECTED_TF_GB = [8, 16, 32, 64, 128, 256, 512, 1024, 2048]
+EXPECTED_JAR_CLASSES = 31
 
 
 def main() -> None:
@@ -86,7 +97,10 @@ def main() -> None:
             kind, None if socket == "null" else socket.strip('"'), int(watts), int(supply),
             int(npu or 0), features or None,
         )
-    assert len(registrations) == 43, f"expected 43 non-case PartItem registrations, got {len(registrations)}"
+    assert len(registrations) == 43, f"expected 43 regular PartItem registrations, got {len(registrations)}"
+    tf_capacities = [int(value) for value in re.findall(r"\btf\((\d+)\);", registries_src)]
+    assert tf_capacities == EXPECTED_TF_GB, f"TF capacity line drift: {tf_capacities}"
+    assert len(registrations) + len(tf_capacities) == 52, "expected 43 regular parts + 9 TF cards"
     cases = re.findall(r'registerCase\("([^"]+)"\)', registries_src)
     assert len(cases) == 8 and len(set(cases)) == 8, f"expected 8 named case items, got {cases}"
 
@@ -108,6 +122,7 @@ def main() -> None:
     for name, (socket, watts) in EXPECTED_BOARD.items():
         kind, got_socket, got_watts, supply, npu, features = registrations[name]
         assert (kind, got_socket, got_watts, supply) == ("BOARD", socket, watts, 0), name
+        assert features == EXPECTED_BOARD_FEATURES[name], f"{name}: wrong board slot profile binding"
     for name in ("rog_thor1200", "rog_strix850", "msi_ai1300"):
         assert registrations[name][0] == "PSU" and registrations[name][3] in (1200, 850, 1300)
 
@@ -120,8 +135,9 @@ def main() -> None:
         '"Imagination BXM-4-64"',
     ):
         assert needle in registries_src, f"Orange Pi metadata missing {needle}"
-    orange_block = registries_src[registries_src.index("ORANGE_PI_4_PRO = PartItem.Features.socBoard"):][:350]
-    assert '"Allwinner A733"' in orange_block and '"Imagination BXM-4-64"' in orange_block and "true);" in orange_block
+    orange_block = registries_src[registries_src.index("ORANGE_PI_4_PRO = PartItem.Features.socBoard"):][:440]
+    assert '"Allwinner A733"' in orange_block and '"Imagination BXM-4-64"' in orange_block and "true," in orange_block
+    assert "BoardSlots.ORANGE_PI_4_PRO);" in orange_block
 
     for language in ("en_us", "zh_cn"):
         translations = json.loads((ASSETS / "lang" / f"{language}.json").read_text(encoding="utf-8"))
@@ -138,13 +154,53 @@ def main() -> None:
         assert (ASSETS / "textures/item/orange_pi_4_pro.png").is_file()
         assert (ASSETS / "textures/item/orange_pi_4_pro_3d.png").is_file()
         assert (ASSETS / "models/item/orange_pi_4_pro.json").is_file()
+        assert translations["gui.neonchassis.type.tf"] == ("TF 卡" if language == "zh_cn" else "TF CARD")
+        assert translations["tooltip.neonchassis.tf_capacity"] == ("容量：%s GB" if language == "zh_cn" else "Capacity: %s GB")
+        assert translations["tooltip.neonchassis.board_slots"] == ("可用插槽：%s" if language == "zh_cn" else "Available bays: %s")
+        for gb in EXPECTED_TF_GB:
+            expected_name = f"TF 卡 {gb}GB" if language == "zh_cn" else f"TF Card {gb}GB"
+            assert translations[f"item.neonchassis.tf_{gb}g"] == expected_name
+            assert (ASSETS / f"textures/item/tf_{gb}g.png").is_file()
+            assert (ASSETS / f"textures/item/tf_{gb}g_3d.png").is_file()
+            assert (ASSETS / f"models/item/tf_{gb}g.json").is_file()
 
     part_item = (JAVA / "PartItem.java").read_text(encoding="utf-8")
     for needle in ("public final boolean hasIgpu", "public final boolean hasLpddr", "public final boolean hasIntegratedCpu",
                    "public final String socName", "public final String cpuDescription", "public final String igpuName",
                    "tooltip.neonchassis.soc", "tooltip.neonchassis.cpu", "tooltip.neonchassis.igpu",
-                   "tooltip.neonchassis.lpddr", "tooltip.neonchassis.integrated_board"):
+                   "tooltip.neonchassis.lpddr", "tooltip.neonchassis.integrated_board",
+                   "public final BoardSlots boardSlots", "public static Features board(BoardSlots slots)",
+                   "tooltip.neonchassis.board_slots"):
         assert needle in part_item, f"PartItem missing {needle}"
+
+    # Per-mainboard physical slot configuration. TF is deliberately NOT in desktopBays().
+    board_slots = (JAVA / "BoardSlots.java").read_text(encoding="utf-8")
+    compact_slots = re.sub(r"\s+", "", board_slots)
+    assert "EnumSet.of(PartType.CPU,PartType.COOLER,PartType.RAM,PartType.RAM2,PartType.GPU,PartType.STORAGE,PartType.PSU)" in compact_slots
+    assert "EnumSet.of(PartType.COOLER,PartType.STORAGE,PartType.PSU,PartType.TF)" in compact_slots
+    for reference in (
+        "ASUS ROG MAXIMUS Z890 HERO", "ASUS ROG CROSSHAIR X870E HERO", "MSI MEG Z890 ACE",
+        "MSI MAG B650 TOMAHAWK WIFI", "MSI MPG Z790 CARBON WIFI", "Orange Pi 4 Pro",
+    ):
+        assert f'"{reference}"' in board_slots, f"missing documented reference model {reference}"
+    for constant in ("ROG_MAXIMUS_Z890_HERO", "ROG_CROSSHAIR_X870E_HERO", "MSI_MEG_Z890_ACE",
+                     "MSI_MAG_B650_TOMAHAWK_WIFI", "MSI_MPG_Z790_CARBON_WIFI"):
+        assert f"PartItem.Features.board(BoardSlots.{constant})" in registries_src, f"board profile not bound: {constant}"
+    assert "public boolean supports(PartType bay)" in board_slots
+    assert "case TF -> \"该主板没有 TF 卡插槽\"" in board_slots
+    assert "case GPU -> \"该主板没有独立显卡插槽\"" in board_slots
+    assert "case RAM, RAM2 -> \"该主板没有内存插槽\"" in board_slots
+
+    tf_item = (JAVA / "TfCardItem.java").read_text(encoding="utf-8")
+    for needle in ("class TfCardItem extends PartItem", "public final int capacityGb", "PartType.TF, null, 1, 0, 0, Features.NONE",
+                   "tooltip.neonchassis.tf_capacity", "this.capacityGb = capacityGb"):
+        assert needle in tf_item, f"TfCardItem missing {needle}"
+    part_type_src = (JAVA / "PartType.java").read_text(encoding="utf-8")
+    enum_body = re.search(r"enum\s+PartType\s*\{(.*?)\}", part_type_src, re.S).group(1)
+    enum_body = re.sub(r"/\*.*?\*/", "", enum_body, flags=re.S)
+    enum_body = re.sub(r"//[^\n]*", "", enum_body)
+    enum_values = [value.strip() for value in enum_body.split(",") if value.strip()]
+    assert enum_values == ["CASE", "BOARD", "CPU", "COOLER", "RAM", "RAM2", "GPU", "STORAGE", "PSU", "TF"], enum_values
 
     logic = (JAVA / "AssemblyLogic.java").read_text(encoding="utf-8")
     for needle in (
@@ -161,6 +217,17 @@ def main() -> None:
         "draw * 10L > supply * 9L",
         "public static boolean acceptsBay(int bay, ItemStack stack)",
         "giveOrDrop(player, returned)",
+        "boolean hasStorage = parts[PartType.STORAGE.ordinal()] != null || parts[PartType.TF.ordinal()] != null;",
+        "if (board.boardSlots == null)",
+        "!board.boardSlots.supports(types[i])",
+        "if (bay == PartType.BOARD.ordinal())",
+        "!newBoard.boardSlots.supports(types[i])",
+        "if (!board.boardSlots.supports(types[bay]))",
+        "return new Result(false, Text.literal(denialMessage(board, types[bay])));",
+        "该主板没有内存插槽，仅有板载 LPDDR5",
+        "该主板 CPU 已集成，无需另装独立处理器",
+        "请先取回不兼容配件：",
+        "缺少存储：请安装 NVMe 固态硬盘或 TF 卡",
     ):
         assert needle in logic, f"AssemblyLogic missing {needle}"
     # RAM2 optionality and board-CPU conflict must remain explicit.
@@ -248,6 +315,12 @@ def main() -> None:
         "context.getMatrices().translate(0.0, 0.0, -150.0);",
         "protected void init()",
         "this.focus = bay;",
+        "private static final int ROW_Y = 29;",
+        "private static final int ROW_STEP = 11;",
+        "BUILD CONSOLE 1.6.1",
+        "int bayCount = PartType.values().length - 1;",
+        "part instanceof TfCardItem tf",
+        "tooltip.neonchassis.tf_capacity",
     ):
         assert needle in screen, f"AssemblyScreen missing {needle}"
     assert "int[] selected" not in screen and "Arrays.fill" not in screen
@@ -260,17 +333,19 @@ def main() -> None:
 
     case_item = (JAVA / "PcCaseItem.java").read_text(encoding="utf-8")
     assert 'nbt.getBoolean("assembled")' in case_item and 'nbt.contains("cpu", NbtElement.STRING_TYPE)' in case_item
-    assert '"ram2"' in case_item and '"gpu"' in case_item
+    assert '"ram2"' in case_item and '"gpu"' in case_item and '"tf"' in case_item
+    assert 'case "tf" -> "TF Card"' in case_item
 
     with zipfile.ZipFile(JAR) as jar:
         names = set(jar.namelist())
         assert jar.testzip() is None
         for name in ("dev/neonchassis/PcCaseItem.class", "dev/neonchassis/AssemblyOpener.class",
                      "dev/neonchassis/AssemblyBenchBlockEntity.class", "dev/neonchassis/AssemblyLogic$Inspection.class",
-                     "dev/neonchassis/PartItem$Features.class"):
+                     "dev/neonchassis/PartItem$Features.class", "dev/neonchassis/BoardSlots.class",
+                     "dev/neonchassis/TfCardItem.class"):
             assert name in names, f"JAR missing {name}"
         class_names = [n for n in names if n.endswith(".class")]
-        assert len(class_names) == 27, f"expected 27 runtime classes, got {len(class_names)}"
+        assert len(class_names) == EXPECTED_JAR_CLASSES, f"expected {EXPECTED_JAR_CLASSES} runtime classes, got {len(class_names)}"
         # Every class must be remapped: no named Yarn references or net/minecraft/text/Text etc.
         for name in class_names:
             bytecode = jar.read(name)
@@ -287,9 +362,16 @@ def main() -> None:
         assert "assets/neonchassis/models/item/orange_pi_4_pro.json" in names
         assert "assets/neonchassis/textures/item/orange_pi_4_pro.png" in names
         assert "assets/neonchassis/textures/item/orange_pi_4_pro_3d.png" in names
+        for gb in EXPECTED_TF_GB:
+            assert f"assets/neonchassis/models/item/tf_{gb}g.json" in names
+            assert f"assets/neonchassis/textures/item/tf_{gb}g.png" in names
+            assert f"assets/neonchassis/textures/item/tf_{gb}g_3d.png" in names
+        assert b"BoardSlots" in jar.read("dev/neonchassis/PartItem$Features.class")
+        assert b"capacityGb" in jar.read("dev/neonchassis/TfCardItem.class")
         for language in ("en_us", "zh_cn"):
             lang = json.loads(jar.read(f"assets/neonchassis/lang/{language}.json"))
             assert lang["item.neonchassis.orange_pi_4_pro"] == "Orange Pi 4 Pro"
+            assert lang["gui.neonchassis.type.tf"]
         metadata = json.loads(jar.read("fabric.mod.json"))
         assert metadata["id"] == "neonchassis" and metadata["name"] == "Neon Chassis Ultra"
         assert metadata["version"] == VERSION, metadata["version"]
@@ -301,14 +383,16 @@ def main() -> None:
     total_npu = sum(v[4] for v in registrations.values())
     assert total_npu == 6 * 50 + 5 * 50 + 13 + 3
     print("NEONCHASSIS_VERIFY_OK")
-    print(f"  version: {VERSION}; JAR classes: 27 (intermediary remapped)")
-    print(f"  registered non-case parts: {len(registrations)} (43); named cases: {len(cases)}")
+    print(f"  version: {VERSION}; JAR classes: {EXPECTED_JAR_CLASSES} (intermediary remapped)")
+    print(f"  registered non-case parts: {len(registrations) + len(tf_capacities)} (43 regular + 9 TF cards); named cases: {len(cases)}")
     print(f"  CPUs: {len(actual_cpu)} (all flagged iGPU-capable); GPUs: {len(EXPECTED_GPU)}")
     print("  GPU optional with iGPU (CPU or integrated board); RAM/RAM2 optional with soldered LPDDR; CPU omitted for integrated board")
     print("  Orange Pi 4 Pro: BOARD bay, SoC Allwinner A733, 2 × Cortex-A76 + 6 × Cortex-A55, iGPU Imagination BXM-4-64, NPU 3 TOPS, LPDDR5")
-    print("  persistent bench: 9 inventory slots, NBT Items, drops on removal, server-authoritative install/eject/clear/assemble")
+    print("  per-board slot profiles: desktop = CPU/COOLER/RAM/RAM2/GPU/NVME/PSU; Orange Pi = COOLER/NVME/PSU/TF only")
+    print("  TF capacities: " + ", ".join(f"{gb}GB" for gb in tf_capacities) + "; desktop boards reject TF, Orange Pi TF bay accepts the line")
+    print("  persistent bench: 10 inventory slots, NBT Items, drops on removal, server-authoritative install/eject/clear/assemble")
     print("  render fix: nonOpaque() on all non-full block models; 3D preview cancels drawItem's +150 Z offset")
-    print("  UI flow: inventory click installs one item and focuses its bay; filled bay click ejects; close preserves bench")
+    print("  icon sizes: all 52 non-case hardware models normalized to 16-unit longest extent and centered at (8,8,8)")
 
 
 if __name__ == "__main__":

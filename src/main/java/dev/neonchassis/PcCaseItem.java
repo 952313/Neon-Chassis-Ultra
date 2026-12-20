@@ -17,7 +17,7 @@ import org.jetbrains.annotations.Nullable;
 
 /** Placeable case item. All named cases use this same fully functional class. */
 public class PcCaseItem extends BlockItem {
-    private static final String[] CONFIG_KEYS = {"case", "board", "cpu", "cooler", "ram", "ram2", "gpu", "storage", "psu"};
+    private static final String[] CONFIG_KEYS = {"case", "board", "cpu", "cooler", "ram", "ram2", "gpu", "storage", "psu", "tf"};
     private final String caseId;
 
     public PcCaseItem(Block block, Settings settings) {
@@ -64,6 +64,7 @@ public class PcCaseItem extends BlockItem {
             Item item = Registries.ITEM.get(id);
             String label = switch (key) {
                 case "ram2" -> "RAM 2";
+                case "tf" -> "TF Card";
                 case "cpu", "gpu", "psu", "ram" -> key.toUpperCase();
                 default -> Character.toUpperCase(key.charAt(0)) + key.substring(1);
             };

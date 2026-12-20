@@ -9,5 +9,7 @@ public enum PartType {
     RAM2,
     GPU,
     STORAGE,
-    PSU
+    PSU,
+    /** Removable microSD/TF card; appended last so existing ordinal/NBT indexes stay stable. */
+    TF
 }
