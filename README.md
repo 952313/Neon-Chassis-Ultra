@@ -90,5 +90,5 @@ python tools\resize_placed_models.py --check  # 23个放置模型目标尺寸/�
 ## Git / 发布 / 归档
 
 - 私有仓库：[952313/Neon-Chassis-Ultra](https://github.com/952313/Neon-Chassis-Ultra)。已发布：`V1.6.0-Ultra`（tag/commit `11ebaf7`，SHA-256 `5c5943af…3dbb1`）、`V1.6.1`（tag `7e987c3`，SHA-256 `67d7b3d1…6e8330`）、`V1.6.2`（tag `94ff03b`，SHA-256 `c22f4265…9cb7879`；正式latest）。1.6.2附件1,661,571字节，GitHub digest一致。
-- 1.6.3的源码/成品/验证提交、Release发布与最终核验详见最终交付信息；`.gitignore`排除`others/`、`.build-libs/`、`build/`、`.work/`与缓存；源码、工具、docs、验证证据、dist JAR纳入Git。
+- **Release `V1.6.3`** 已发布（正式、非草稿、非预发布、最新）：<https://github.com/952313/Neon-Chassis-Ultra/releases/tag/V1.6.3>，标签/构建提交 `8584bd512a46fd2f5559bd033dcd4c2a489e383a`，附件 `neonchassis-1.20.1-1.6.3.jar` 1,723,978字节，GitHub digest 与本地 SHA-256均为 `cd4e2763…6274ec`。`.gitignore`排除`others/`、`.build-libs/`、`build/`、`.work/`与缓存；源码、工具、docs、验证证据、dist JAR纳入Git。
 - 2026-12-20最初整理将1,913个原始文件（161,693,898字节）移入`others/`（SHA-256清单`others/MANIFEST.tsv`通过），588个原始活动文件保留；1.6.x所有更改都是后续任务要求的源码/资源/文档变更，`others/`备份本身未改。

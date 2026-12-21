@@ -7,6 +7,7 @@
 - `dist/neonchassis-1.20.1-1.6.3.jar`：1,723,978 字节，373 个归档条目，32 个已重映射运行时 class。
 - SHA-256：`cd4e276317dfeb4172985c394812fab811a1ebe94fbc98d1955a66ab046274ec`。
 - `gradle.properties` / 内嵌元数据 / GUI 标题：`1.6.3`。
+- GitHub Release：[V1.6.3](https://github.com/952313/Neon-Chassis-Ultra/releases/tag/V1.6.3)（正式、latest；tag/构建提交 `8584bd512a46fd2f5559bd033dcd4c2a489e383a`）；已上传同名 JAR，GitHub 附件大小/digest 与本地一致。
 
 ## 问题根因
 
