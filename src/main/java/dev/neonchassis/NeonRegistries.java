@@ -97,14 +97,16 @@ public final class NeonRegistries {
         registerCase("nzxt_h5_flow");
         registerCase("cooler_master_nr200p");
 
-        decor("sofa", MapColor.TERRACOTTA_RED, false);
+        DECOR.put("sofa", registerBlock("sofa",
+                new WideFurnitureBlock(NeonBlocks.decor(MapColor.TERRACOTTA_RED, BlockSoundGroup.WOOD))));
         decor("bed", MapColor.WHITE_GRAY, false);
         decor("bookshelf", MapColor.OAK_TAN, false);
         decor("floor_lamp", MapColor.GOLD, true);
         decor("plant", MapColor.DARK_GREEN, false);
         decor("rug", MapColor.RED, false);
         decor("chair", MapColor.OAK_TAN, false);
-        decor("dining_table", MapColor.SPRUCE_BROWN, false);
+        DECOR.put("dining_table", registerBlock("dining_table",
+                new WideFurnitureBlock(NeonBlocks.decor(MapColor.SPRUCE_BROWN, BlockSoundGroup.WOOD))));
         decor("wardrobe", MapColor.BROWN, false);
         decor("wall_clock", MapColor.WHITE_GRAY, false);
         decor("fridge", MapColor.LIGHT_BLUE, true);

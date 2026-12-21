@@ -18,6 +18,8 @@ BLOCKS = {
     "fridge", "tv", "microwave", "washer", "coffee_machine", "air_conditioner",
     "keyboard", "mouse", "headset",
 }
+WIDE_BLOCKS = {"assembly_bench", "gaming_desk", "sofa", "dining_table"}
+EXTRA_MODELS = {f"{name}_{half}" for name in WIDE_BLOCKS for half in ("left", "right")}
 PARTS = {
     "rog_hyperion", "rog_helios", "rog_mesh", "rog_z890", "rog_x870e", "msi_z890",
     "msi_b650", "msi_z790", "orange_pi_4_pro", "amd_9950x", "amd_9800x3d", "intel_285k", "intel_14900k",
@@ -68,9 +70,10 @@ def main() -> None:
         model = load_json(path)
         assert model.get("parent") == "minecraft:block/block", f"{path.name}: bad parent"
         tex = model["textures"]["all"]
-        assert tex == f"neonchassis:block/{'gaming_desk' if path.stem.startswith('gaming_desk_') else path.stem}", f"{path.name}: unexpected texture {tex}"
+        base_name = path.stem.removesuffix("_left").removesuffix("_right")
+        assert tex == f"neonchassis:block/{base_name}", f"{path.name}: unexpected texture {tex}"
         assert model["textures"]["particle"] == tex
-        png = ASSETS / "textures" / "block" / f"{'gaming_desk' if path.stem.startswith('gaming_desk_') else path.stem}.png"
+        png = ASSETS / "textures" / "block" / f"{base_name}.png"
         check_png(png, (256, 256))
         elements = model["elements"]
         assert elements, f"{path.name}: no elements"
@@ -93,7 +96,7 @@ def main() -> None:
         face_count = sum(len(element["faces"]) for element in elements)
         total_faces += face_count
         faces_by_model[path.stem] = face_count
-    expected_models = BLOCKS
+    expected_models = BLOCKS | EXTRA_MODELS
     assert set(faces_by_model) == expected_models, f"block model set mismatch: {set(faces_by_model) ^ expected_models}"
     assert max(faces_by_model.values()) < 4000, f"excessive faces: {max(faces_by_model.items(), key=lambda kv: kv[1])}"
 
@@ -108,10 +111,23 @@ def main() -> None:
             assert model_id.startswith("neonchassis:block/"), f"{name}: external model {model_id}"
             assert (model_dir / (model_id.split("/")[-1] + ".json")).exists(), f"{name}/{key}: missing {model_id}"
             assert variant.get("y", 0) in (0, 90, 180, 270)
-        if name == "gaming_desk":
-            assert len(variants) == 8
+        if name in WIDE_BLOCKS:
+            assert len(variants) == 16, f"{name}: expected facing x part x wide states"
             for key, variant in variants.items():
-                assert variant["model"] == "neonchassis:block/gaming_desk"
+                props = dict(part.split("=") for part in key.split(","))
+                assert set(props) == {"facing", "part", "wide"}, f"{name}/{key}: wrong properties"
+                assert variant["y"] == {"north": 0, "east": 90, "south": 180, "west": 270}[props["facing"]]
+                if props["wide"] == "true":
+                    expected = f"neonchassis:block/{name}_{'left' if props['part'] == 'foot' else 'right'}"
+                else:
+                    expected = f"neonchassis:block/{name}"
+                assert variant["model"] == expected, f"{name}/{key}: {variant['model']} != {expected}"
+        elif name == "pc_case":
+            assert len(variants) == 4, f"{name}: expected four facing variants"
+        elif name == "monitor":
+            assert len(variants) >= 4, f"{name}: expected facing/OS variants"
+        else:
+            assert len(variants) == 1, f"{name}: expected one static decor variant"
 
     # Inventory icons remain high-resolution renders used by the custom console.
     item_model_dir = ASSETS / "models" / "item"

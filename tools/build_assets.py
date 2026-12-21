@@ -2,6 +2,12 @@
 
 Source GLB files are deliberately kept outside the mod JAR. The JAR receives
 only converted voxel models, small palette maps and rendered item icons.
+
+1.6.3 note: generate_blocks still bakes the original metric furniture (7.2
+units per metre, tiny in a Minecraft block). After it runs, always run
+`tools/resize_placed_models.py` to enlarge all 23 placed models and split the
+four wide pieces into their two-cell halves. The release assets are already
+post-processed; do not blindly overwrite them without that second step.
 """
 
 from __future__ import annotations

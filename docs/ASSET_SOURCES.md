@@ -116,3 +116,7 @@ Orange Pi 4 Pro 的 128×128 图标、256×256 3D 手持模型调色板和方块
 ## 1.6.1 新增：TF / microSD 卡九容量原创美术（本项目 MIT）
 
 九种 TF 卡（8GB/16GB/32GB/64GB/128GB/256GB/512GB/1024GB/2048GB）的 128×128 透明图标、3D 手持体素模型 JSON 与 256×256 调色板贴图由 `tools/generate_tf_assets.py` 程序化生成：共用 microSD 外形、金属触点与防滑缺口，按容量配不同标签色与清晰的容量字样；全部为原创示意美术，不是任何存储品牌的产品图。输出位于 `src/main/resources/assets/neonchassis/textures/item/tf_*g.png`、`tf_*g_3d.png` 与 `models/item/tf_*g.json`。运行示例：`python tools/generate_tf_assets.py && python tools/normalize_item_models.py`（后者会把所有非命名机箱硬件统一到 16 单位显示尺寸）。
+
+## 1.6.3 放置家具的后处理（来源/许可不变）
+
+`tools/build_assets.py` 烘焙的 23 个 placed-block 调色板贴图及原始体素素材来源/许可不变；1.6.3 只对已烘焙的 `models/block/*.json` 做几何放大与宽家具分半，由 `tools/resize_placed_models.py` 完成，完全原创的变换代码属本项目 MIT。它不重新发布 GLB，也不改原 GLB/贴图/图标。四款宽家具的新 `_left/_right.json` 是从对应已授权源的既有模型坐标切分出的衍生几何，沿原许可；4 个旧单格兼容模型亦为原模型缩放版。若重建资源，需在 `tools/build_assets.py` 之后运行 `python tools/resize_placed_models.py`；当前成品的模型/状态及许可署名都以本仓库文件为准。

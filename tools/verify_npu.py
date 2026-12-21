@@ -1,4 +1,4 @@
-"""Static + packaged-artifact checks for Neon Chassis Ultra 1.6.2.
+"""Static + packaged-artifact checks for Neon Chassis Ultra 1.6.3.
 
 The checks pin the hardware tables, optional-part rules, persistent bench wiring,
 network protocol, per-mainboard slot profiles, the TF card line, normalized
@@ -82,7 +82,8 @@ EXPECTED_BOARD_FEATURES = {
     "orange_pi_4_pro": "ORANGE_PI_4_PRO",
 }
 EXPECTED_TF_GB = [8, 16, 32, 64, 128, 256, 512, 1024, 2048]
-EXPECTED_JAR_CLASSES = 31
+EXPECTED_JAR_CLASSES = 32
+WIDE_FURNITURE = ("assembly_bench", "gaming_desk", "sofa", "dining_table")
 
 
 def main() -> None:
@@ -257,8 +258,11 @@ def main() -> None:
     blocks = (JAVA / "NeonBlocks.java").read_text(encoding="utf-8")
     for needle in (
         ".nonOpaque();",
-        "class AssemblyBenchBlock extends Block implements BlockEntityProvider",
-        "public BlockEntity createBlockEntity(BlockPos pos, BlockState state)",
+        "class AssemblyBenchBlock extends WideFurnitureBlock implements BlockEntityProvider",
+        "public @Nullable BlockEntity createBlockEntity(BlockPos pos, BlockState state)",
+        "if (state.get(WIDE) && state.get(PART) == BedPart.HEAD)",
+        "BlockPos benchPos = state.get(WIDE) ? leftPos(pos, state) : pos;",
+        "world.getBlockEntity(benchPos)",
         "AssemblyOpener.open(world, player, bench);",
         "held.copyWithCount(1)",
         "ItemScatterer.spawn(world, pos, bench);",
@@ -267,6 +271,24 @@ def main() -> None:
         assert needle in blocks, f"NeonBlocks missing {needle}"
     assert registries_src.count("nonOpaque") == 0  # the common decor settings live in NeonBlocks.decor
     assert 'id("assembly_bench")' in registries_src and "FabricBlockEntityTypeBuilder.create(AssemblyBenchBlockEntity::new, NeonBlocks.ASSEMBLY)" in registries_src
+    wide = (JAVA / "WideFurnitureBlock.java").read_text(encoding="utf-8")
+    for needle in (
+        "public class WideFurnitureBlock extends Block",
+        'public static final BooleanProperty WIDE = BooleanProperty.of("wide");',
+        "with(WIDE, false)",
+        "ctx.getWorld().getBlockState(companion).canReplace(ctx)",
+        "with(WIDE, true).with(PART, BedPart.FOOT).with(FACING, facing)",
+        "world.setBlockState(companion, state.with(PART, BedPart.HEAD), Block.NOTIFY_ALL);",
+        "world.setBlockState(companion, Blocks.AIR.getDefaultState(), Block.NOTIFY_ALL | Block.SKIP_DROPS);",
+        "companionState.get(WIDE)",
+        "companionState.get(FACING) == state.get(FACING)",
+        "companionState.get(PART) != state.get(PART)",
+        "state.get(FACING).rotateYClockwise()",
+    ):
+        assert needle in wide, f"WideFurnitureBlock missing {needle}"
+    assert "new NeonBlocks.AssemblyBenchBlock" in registries_src
+    assert "new NeonBlocks.GamingDeskBlock" in registries_src
+    assert registries_src.count("new WideFurnitureBlock(NeonBlocks.decor") == 2  # sofa + dining_table
 
     handler = (JAVA / "AssemblyScreenHandler.java").read_text(encoding="utf-8")
     for needle in (
@@ -331,7 +353,7 @@ def main() -> None:
         "private static final int VALUE_W = 100;",
         "private static final int LONG_VALUE_X = 54;",
         "private static final int LONG_VALUE_W = 124;",
-        "BUILD CONSOLE 1.6.2",
+        "BUILD CONSOLE 1.6.3",
         "private PartItem installedBoard()",
         "private boolean rowAvailable(PartType type)",
         "return board != null && board.boardSlots.supports(type);",
@@ -383,7 +405,7 @@ def main() -> None:
         for name in ("dev/neonchassis/PcCaseItem.class", "dev/neonchassis/AssemblyOpener.class",
                      "dev/neonchassis/AssemblyBenchBlockEntity.class", "dev/neonchassis/AssemblyLogic$Inspection.class",
                      "dev/neonchassis/PartItem$Features.class", "dev/neonchassis/BoardSlots.class",
-                     "dev/neonchassis/TfCardItem.class"):
+                     "dev/neonchassis/TfCardItem.class", "dev/neonchassis/WideFurnitureBlock.class"):
             assert name in names, f"JAR missing {name}"
         class_names = [n for n in names if n.endswith(".class")]
         assert len(class_names) == EXPECTED_JAR_CLASSES, f"expected {EXPECTED_JAR_CLASSES} runtime classes, got {len(class_names)}"
@@ -411,6 +433,22 @@ def main() -> None:
         assert b"memoryName" in jar.read("dev/neonchassis/PartItem.class")
         assert b"LPDDR5 12GB" in jar.read("dev/neonchassis/NeonRegistries.class")
         assert b"capacityGb" in jar.read("dev/neonchassis/TfCardItem.class")
+        wide_bytes = jar.read("dev/neonchassis/WideFurnitureBlock.class")
+        for needle in (b"wide", b"leftPos", b"other"):
+            assert needle in wide_bytes, f"WideFurnitureBlock.class missing {needle}"
+        assert b"WideFurnitureBlock" in jar.read("dev/neonchassis/NeonBlocks$AssemblyBenchBlock.class")
+        for name in WIDE_FURNITURE:
+            for suffix in ("", "_left", "_right"):
+                model_name = f"assets/neonchassis/models/block/{name}{suffix}.json"
+                assert model_name in names, f"JAR missing {model_name}"
+                model_json = json.loads(jar.read(model_name))
+                assert model_json["textures"]["all"] == f"neonchassis:block/{name}"
+                assert model_json["elements"]
+            state_json = json.loads(jar.read(f"assets/neonchassis/blockstates/{name}.json"))
+            assert len(state_json["variants"]) == 16, f"{name}: wide blockstate must have facing x part x wide"
+            assert state_json["variants"]["facing=north,part=foot,wide=true"]["model"] == f"neonchassis:block/{name}_left"
+            assert state_json["variants"]["facing=north,part=head,wide=true"]["model"] == f"neonchassis:block/{name}_right"
+            assert state_json["variants"]["facing=north,part=foot,wide=false"]["model"] == f"neonchassis:block/{name}"
         for language in ("en_us", "zh_cn"):
             lang = json.loads(jar.read(f"assets/neonchassis/lang/{language}.json"))
             assert lang["item.neonchassis.orange_pi_4_pro"] == "Orange Pi 4 Pro"
@@ -437,6 +475,7 @@ def main() -> None:
     print("  render fix: nonOpaque() on all non-full block models; 3D preview cancels drawItem's +150 Z offset")
     print("  icon sizes: all 52 non-case hardware models normalized to 16-unit longest extent and centered at (8,8,8)")
     print("  dynamic UI: unavailable rows stay visible in red and read-only; onboard CPU/GPU/RAM names fill non-expandable rows; NVMe label")
+    print("  placed models: all 23 resized (fridge 11.5x15.5x12, coffee 9.4x13.3x15.5, bench 25.3x15.2x12.7...); 4 wide blocks use bed-style two-cell halves")
 
 
 if __name__ == "__main__":

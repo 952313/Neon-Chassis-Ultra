@@ -262,7 +262,7 @@ public class AssemblyScreen extends HandledScreen<AssemblyScreenHandler> {
 
         // Header.
         context.drawText(this.textRenderer, this.title.getString() + "  //  NEON ASSEMBLY", 14, 7, 0xFFFF7A3D, false);
-        String consoleVersion = "BUILD CONSOLE 1.6.2";
+        String consoleVersion = "BUILD CONSOLE 1.6.3";
         context.drawText(this.textRenderer, consoleVersion, 413 - this.textRenderer.getWidth(consoleVersion), 7, 0xFF52C7D8, false);
         if (!this.statusMessage.isEmpty()) {
             int statusColor = this.awaiting ? 0xFFFFD166 : this.statusSuccess ? 0xFF61E6A4 : 0xFFFF6666;

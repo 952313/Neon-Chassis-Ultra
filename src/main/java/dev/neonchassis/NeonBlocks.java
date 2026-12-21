@@ -63,13 +63,16 @@ public final class NeonBlocks {
         }
     }
 
-    public static final class AssemblyBenchBlock extends Block implements BlockEntityProvider {
+    public static final class AssemblyBenchBlock extends WideFurnitureBlock implements BlockEntityProvider {
         public AssemblyBenchBlock(Settings settings) {
             super(settings);
         }
 
         @Override
-        public BlockEntity createBlockEntity(BlockPos pos, BlockState state) {
+        public @Nullable BlockEntity createBlockEntity(BlockPos pos, BlockState state) {
+            if (state.get(WIDE) && state.get(PART) == BedPart.HEAD) {
+                return null;
+            }
             return new AssemblyBenchBlockEntity(pos, state);
         }
 
@@ -78,7 +81,8 @@ public final class NeonBlocks {
             if (world.isClient) {
                 return ActionResult.SUCCESS;
             }
-            if (!(world.getBlockEntity(pos) instanceof AssemblyBenchBlockEntity bench)) {
+            BlockPos benchPos = state.get(WIDE) ? leftPos(pos, state) : pos;
+            if (!(world.getBlockEntity(benchPos) instanceof AssemblyBenchBlockEntity bench)) {
                 return ActionResult.PASS;
             }
             ItemStack storedCase = bench.getStack(PartType.CASE.ordinal());
@@ -113,48 +117,9 @@ public final class NeonBlocks {
         }
     }
 
-    public static class GamingDeskBlock extends Block {
-        public static final EnumProperty<BedPart> PART = Properties.BED_PART;
-        public static final EnumProperty<Direction> FACING = Properties.HORIZONTAL_FACING;
-
+    public static class GamingDeskBlock extends WideFurnitureBlock {
         public GamingDeskBlock(Settings settings) {
             super(settings);
-            setDefaultState(getDefaultState().with(PART, BedPart.FOOT).with(FACING, Direction.NORTH));
-        }
-
-        @Override
-        protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
-            builder.add(PART, FACING);
-        }
-
-        @Override
-        public @Nullable BlockState getPlacementState(ItemPlacementContext ctx) {
-            // 1.4.1: the desk is now a single self-contained block. Keeping the
-            // legacy PART property makes existing worlds with two-part desk
-            // states loadable; new placements never create a second block.
-            return getDefaultState().with(FACING, ctx.getHorizontalPlayerFacing()).with(PART, BedPart.FOOT);
-        }
-
-        @Override
-        public void onPlaced(World world, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
-            super.onPlaced(world, pos, state, placer, stack);
-        }
-
-        @Override
-        public void onBreak(World world, BlockPos pos, BlockState state, PlayerEntity player) {
-            BlockPos other = other(pos, state);
-            BlockState otherState = world.getBlockState(other);
-            // Only remove the leftover HEAD half of a pre-1.4.1 two-block desk.
-            // Two new independent FOOT desks placed next to each other are safe.
-            if (otherState.isOf(this) && otherState.get(PART) == BedPart.HEAD) {
-                world.setBlockState(other, net.minecraft.block.Blocks.AIR.getDefaultState(), Block.NOTIFY_ALL | Block.SKIP_DROPS);
-            }
-            super.onBreak(world, pos, state, player);
-        }
-
-        private static BlockPos other(BlockPos pos, BlockState state) {
-            Direction side = state.get(FACING).rotateYClockwise();
-            return state.get(PART) == BedPart.FOOT ? pos.offset(side) : pos.offset(side.getOpposite());
         }
     }
 

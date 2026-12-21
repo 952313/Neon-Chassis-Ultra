@@ -51,3 +51,7 @@
 - `src/main/java/dev/neonchassis/PartItem.java`、`NeonRegistries.java`：`memoryName` + Orange Pi `LPDDR5 12GB`、tooltip 占位。
 - `zh_cn.json` / `en_us.json`：NVMe、不可用、请先装主板等文案；`gradle.properties`：`1.6.2`。
 - `tools/verify_npu.py`、`docs/validation/1.6.2/selftest.txt`、README/ARCHITECTURE/本 Changelog。
+
+## 后续实机补记（1.6.3 开发期间）
+
+1.6.3隔离客户端打开了调整后的两格组装台，界面在1.6.3中仍为相同的红色只读逻辑，已实拍到无主板时仅CASE/BOARD正常、其他行红字`INSTALL BOARD`且`已装0/1`：[补拍截图](validation/1.6.2/red-ui-confirmed-1.6.3-runtime.png)。因此上文“本版发布时未完成实拍”的历史验证边界已由后续实机补证；1.6.2原始JAR未重打包。
